@@ -177,8 +177,8 @@ export default function CalendarPage() {
     return (
         <div className="min-h-screen bg-background text-foreground">
             <main className="max-w-6xl mx-auto px-4 py-6">
-                <div className="flex justify-between items-center mb-6">
-                    <h1 className="text-3xl font-bold text-primary">Community Calendar</h1>
+                <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+                    <h1 className="text-2xl sm:text-3xl font-bold text-primary">Community Calendar</h1>
                     <div className="flex gap-2">
                         {isAdmin && (
                             <Button
@@ -193,7 +193,7 @@ export default function CalendarPage() {
                 </div>
 
                 {isAdmin && showProposals && (
-                    <Card className="mb-8 p-6 bg-card border-border">
+                    <Card className="mb-8 p-4 sm:p-6 bg-card border-border">
                         <h2 className="text-xl font-semibold mb-4 text-foreground">Pending Proposals</h2>
                         {proposals.length === 0 ? (
                             <p className="text-muted-foreground">No pending proposals.</p>
@@ -204,7 +204,7 @@ export default function CalendarPage() {
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2 mb-1 flex-wrap">
                                                 <Badge variant="outline" className="border-primary/30 text-primary shrink-0">{p.eventType}</Badge>
-                                                <h3 className="font-medium text-foreground truncate">{p.title}</h3>
+                                                <h3 className="min-w-0 font-medium text-foreground break-words">{p.title}</h3>
                                             </div>
                                             <p className="text-sm text-muted-foreground line-clamp-2">{p.description}</p>
                                             <p className="text-xs text-muted-foreground mt-1">
@@ -228,7 +228,7 @@ export default function CalendarPage() {
 
                 {proposalAction && (
                     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[150] p-4">
-                        <Card className="w-full max-w-md p-6 bg-card border-border">
+                        <Card className="w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-md p-6 bg-card border-border">
                             <h3 className="text-lg font-semibold mb-4 text-foreground">Reject Proposal</h3>
                             <textarea
                                 value={proposalAction.note}

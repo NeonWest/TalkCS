@@ -234,7 +234,7 @@ export default function ProfilePage() {
                                                 className="bg-card rounded-xl shadow-sm border border-border px-4 py-3 hover:shadow-md hover:-translate-y-0.5 transition cursor-pointer">
                                                 <div className="flex items-start justify-between gap-4">
                                                     <div className="flex-1 min-w-0">
-                                                        <p className="text-lg font-semibold text-primary truncate">{post.title}</p>
+                                                        <p className="text-lg font-semibold text-primary line-clamp-2 break-words">{post.title}</p>
                                                         <p className="text-sm text-muted-foreground mt-1">
                                                             {new Date(post.createdAt).toLocaleDateString()}
                                                             <span className="mx-3">•</span>
@@ -266,7 +266,7 @@ export default function ProfilePage() {
             {/* Edit Profile Modal */}
             {showEditModal && (
                 <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-                    <div className="bg-card rounded-xl border border-border shadow-xl w-full max-w-md p-6 space-y-4">
+                    <div className="bg-card rounded-xl border border-border shadow-xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-md p-6 space-y-4">
                         <h2 className="text-lg font-semibold text-foreground">Edit Profile</h2>
 
                         <div>

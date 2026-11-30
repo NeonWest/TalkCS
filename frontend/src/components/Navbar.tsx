@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import { useUI } from '../context/useUI';
@@ -44,10 +45,10 @@ export default function Navbar() {
     };
 
     return (
-        <header className={`fixed top-0 left-0 right-0 z-[100] transition-all duration-300 ${
+        <header className={`fixed top-0 left-0 right-0 z-40 transition-all duration-300 ${
             scrolled ? 'bg-background/80 backdrop-blur-xl border-b border-border shadow-lg shadow-black/5 py-2' : 'bg-transparent py-4'
         }`}>
-            <div className="max-w-7xl mx-auto px-4 flex items-center justify-between gap-8">
+            <div className="max-w-7xl mx-auto px-4 flex items-center justify-between gap-3 sm:gap-8">
                 {/* Logo Section */}
                 <div className="flex items-center gap-8 min-w-0 flex-1">
                     <Link
@@ -57,7 +58,7 @@ export default function Navbar() {
                         <div className="w-10 h-10 rounded-xl bg-primary flex items-center justify-center text-primary-foreground shadow-lg shadow-primary/20 group-hover:scale-110 transition-transform">
                             <Cpu size={22} strokeWidth={2.5} />
                         </div>
-                        <span className="text-xl font-black tracking-tighter text-foreground group-hover:text-primary transition-colors">
+                        <span className="max-[359px]:hidden text-xl font-black tracking-tighter text-foreground group-hover:text-primary transition-colors">
                             TalkCS
                         </span>
                     </Link>
@@ -69,7 +70,7 @@ export default function Navbar() {
                 </div>
 
                 {/* Desktop Navigation */}
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1 sm:gap-2 shrink-0">
                     {isAuthenticated ? (
                         <>
                             <nav className="hidden xl:flex items-center gap-1 mr-4">
@@ -114,19 +115,22 @@ export default function Navbar() {
                                 </button>
                                 <ChatIcon />
                                 <NotificationBell />
-                                <ThemeToggle />
+                                {/* On phones the theme switch lives in the menu drawer */}
+                                <div className="hidden sm:block">
+                                    <ThemeToggle />
+                                </div>
                             </div>
 
                             <span className="w-px h-6 bg-border mx-2 hidden sm:block" />
                             
                             <button
                                 onClick={() => user?.username && navigate(`/profile/${user.username}`)}
-                                className="group flex items-center gap-3 pl-1 pr-1.5 sm:pr-4 py-1 rounded-2xl hover:bg-accent/50 transition-all active:scale-95 border border-transparent hover:border-border"
+                                className="group hidden sm:flex items-center gap-3 pl-1 pr-4 py-1 rounded-2xl hover:bg-accent/50 transition-all active:scale-95 border border-transparent hover:border-border"
                             >
                                 <div className="w-9 h-9 rounded-[0.8rem] bg-primary flex items-center justify-center text-sm font-black text-primary-foreground shadow-lg shadow-primary/20 group-hover:rotate-6 transition-transform">
                                     {user?.username?.charAt(0).toUpperCase()}
                                 </div>
-                                <div className="hidden sm:flex flex-col items-start leading-none">
+                                <div className="flex flex-col items-start leading-none">
                                     <span className="text-sm font-bold text-foreground truncate max-w-[100px]">{user?.username}</span>
                                     <span className="text-[10px] font-black text-muted-foreground uppercase tracking-widest mt-0.5">{user?.role}</span>
                                 </div>
@@ -162,15 +166,16 @@ export default function Navbar() {
                 </div>
             </div>
 
-            {/* Mobile Navigation Drawer */}
-            {isMenuOpen && (
+            {/* Mobile Navigation Drawer. Rendered into <body>: the scrolled header's
+                backdrop blur would otherwise confine this fixed overlay to the header. */}
+            {isMenuOpen && createPortal(
                 <div className="fixed inset-0 z-[200] xl:hidden">
                     <div 
                         className="absolute inset-0 bg-black/80 backdrop-blur-md animate-in fade-in duration-300"
                         onClick={() => setIsMenuOpen(false)}
                     />
                     
-                    <div className="absolute right-0 top-0 bottom-0 w-80 bg-card border-l border-border shadow-2xl animate-in slide-in-from-right duration-500 flex flex-col">
+                    <div className="absolute right-0 top-0 bottom-0 w-80 max-w-[85vw] bg-card border-l border-border shadow-2xl animate-in slide-in-from-right duration-500 flex flex-col">
                         <div className="p-6 border-b border-border flex items-center justify-between bg-accent/20">
                             <div className="flex items-center gap-3">
                                 <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-black shadow-lg shadow-primary/20">
@@ -231,6 +236,11 @@ export default function Navbar() {
                                 </nav>
                             </div>
 
+                            <div className="sm:hidden flex items-center justify-between px-4">
+                                <span className="text-sm font-bold text-muted-foreground">Theme</span>
+                                <ThemeToggle />
+                            </div>
+
                             <div className="pt-6 border-t border-border">
                                 <button
                                     onClick={handleLogout}
@@ -261,7 +271,8 @@ export default function Navbar() {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </header>
     );
