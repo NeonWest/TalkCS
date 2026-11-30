@@ -66,6 +66,9 @@ public class ResourceController {
                 .filename(resource.fileName())
                 .build().toString())
             .contentType(contentType)
+            // Uploaded files are user content: never sniffed or run as part of the site
+            .header("X-Content-Type-Options", "nosniff")
+            .header("Content-Security-Policy", "default-src 'none'; sandbox")
             .body(fileResource);
     }
 

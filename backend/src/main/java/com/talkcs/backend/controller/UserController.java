@@ -77,10 +77,16 @@ public class UserController {
         try {
             FileContent avatar = userservice.getAvatar(username);
             if (avatar == null) return ResponseEntity.notFound().build();
-            MediaType type = avatar.contentType() != null && avatar.contentType().startsWith("image/")
+            // Only raster image types are ever sent, and the browser may neither guess another
+            // type nor run anything from the response
+            MediaType type = avatar.contentType() != null && ImageTypes.ALLOWED.contains(avatar.contentType())
                 ? MediaType.parseMediaType(avatar.contentType())
                 : MediaType.IMAGE_JPEG;
-            return ResponseEntity.ok().contentType(type).body(new ByteArrayResource(avatar.data()));
+            return ResponseEntity.ok()
+                .contentType(type)
+                .header("X-Content-Type-Options", "nosniff")
+                .header("Content-Security-Policy", "default-src 'none'; sandbox")
+                .body(new ByteArrayResource(avatar.data()));
         } catch (Exception e) {
             return ResponseEntity.notFound().build();
         }

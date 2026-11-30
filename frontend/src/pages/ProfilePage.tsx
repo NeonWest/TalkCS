@@ -1,3 +1,5 @@
+import axios from 'axios';
+import { toast } from 'sonner';
 import { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
@@ -282,7 +284,7 @@ export default function ProfilePage() {
                             <label className="block text-sm text-muted-foreground mb-1">Avatar</label>
                             <input
                                 type="file"
-                                accept="image/*"
+                                accept="image/png,image/jpeg,image/gif,image/webp"
                                 onChange={e => setEditAvatarFile(e.target.files?.[0] ?? null)}
                                 className="text-sm text-muted-foreground file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-sm file:bg-primary file:text-white hover:file:bg-primary/90 cursor-pointer"
                             />
@@ -300,6 +302,11 @@ export default function ProfilePage() {
                                         }
                                         setProfile(updated);
                                         setShowEditModal(false);
+                                    } catch (err: unknown) {
+                                        const message = axios.isAxiosError(err) && typeof err.response?.data === 'string'
+                                            ? err.response.data
+                                            : 'Could not save your profile.';
+                                        toast.error(message);
                                     } finally { setEditSaving(false); }
                                 }}
                                 disabled={editSaving}

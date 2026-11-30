@@ -96,7 +96,18 @@ class UserControllerTests {
 
         mockMvc.perform(get("/api/users/alice/avatar"))
             .andExpect(status().isOk())
-            .andExpect(header().string("Content-Type", "image/png"));
+            .andExpect(header().string("Content-Type", "image/png"))
+            .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+            .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"));
+    }
+
+    @Test
+    void avatar_withAnUnsafeStoredType_isNeverServedAsThatType() throws Exception {
+        when(userservice.getAvatar("mallory")).thenReturn(new FileContent("<svg/>".getBytes(), "image/svg+xml"));
+
+        mockMvc.perform(get("/api/users/mallory/avatar"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "image/jpeg"));
     }
 
     @Test

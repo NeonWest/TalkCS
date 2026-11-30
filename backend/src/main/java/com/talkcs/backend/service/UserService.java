@@ -87,8 +87,14 @@ public class UserService {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userrepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
         // Stored in the database, so it survives restarts; replacing it removes the old one
+        byte[] bytes = file.getBytes();
+        // The type comes from the file's contents, not from what the client claims
+        String type = ImageTypes.detect(bytes);
+        if (type == null) {
+            throw new RuntimeException("Avatar must be a PNG, JPEG, GIF or WebP image");
+        }
         Long previous = user.getAvatarFileId();
-        user.setAvatarFileId(storedFileRepository.save(StoredFile.of(file.getBytes(), file.getContentType())).getId());
+        user.setAvatarFileId(storedFileRepository.save(StoredFile.of(bytes, type)).getId());
         user.setAvatarUrl(file.getOriginalFilename() != null ? file.getOriginalFilename() : "avatar");
         userrepository.save(user);
         if (previous != null) storedFileRepository.deleteById(previous);

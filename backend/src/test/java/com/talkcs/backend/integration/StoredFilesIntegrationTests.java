@@ -76,14 +76,14 @@ class StoredFilesIntegrationTests {
         user("pic");
         SecurityTestSupport.setAuth("pic@t.com", "STUDENT");
 
-        userService.uploadAvatar(new MockMultipartFile("file", "me.png", "image/png", new byte[]{1, 2, 3}));
+        userService.uploadAvatar(new MockMultipartFile("file", "me.png", "image/png", new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3}));
         em.flush();
-        userService.uploadAvatar(new MockMultipartFile("file", "me2.png", "image/png", new byte[]{4, 5}));
+        userService.uploadAvatar(new MockMultipartFile("file", "me2.png", "image/png", new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 4, 5}));
         em.flush();
         em.clear();
 
         FileContent avatar = userService.getAvatar("pic");
-        assertThat(avatar.data()).containsExactly(4, 5);
+        assertThat(avatar.data()).isEqualTo(new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 4, 5});
         assertThat(avatar.contentType()).isEqualTo("image/png");
         // the replaced avatar does not stay behind
         assertThat(storedFileRepository.count()).isEqualTo(1);
@@ -93,5 +93,19 @@ class StoredFilesIntegrationTests {
     void userWithoutAvatar_hasNone() {
         user("plain");
         assertThat(userService.getAvatar("plain")).isNull();
+    }
+
+    @Test
+    void avatar_thatIsNotARasterImage_isRejected() {
+        user("svg");
+        SecurityTestSupport.setAuth("svg@t.com", "STUDENT");
+        byte[] svg = "<svg xmlns='http://www.w3.org/2000/svg'><script>alert(1)</script></svg>".getBytes();
+
+        // claiming an image type does not help: the contents decide
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                userService.uploadAvatar(new MockMultipartFile("file", "x.png", "image/png", svg)))
+            .hasMessageContaining("PNG, JPEG, GIF or WebP");
+        assertThat(userService.getAvatar("svg")).isNull();
+        assertThat(storedFileRepository.count()).isZero();
     }
 }
