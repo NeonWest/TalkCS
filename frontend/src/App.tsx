@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Toaster } from 'sonner';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
+import { useTheme } from './context/useTheme';
 import { UIProvider } from './context/UIContextProvider';
 import { useUI } from './context/useUI';
 import GlobalPostComposer from './components/GlobalPostComposer';
@@ -31,6 +32,12 @@ const queryClient = new QueryClient({
     },
   },
 });
+
+/** Toast notifications in the theme the user selected (dark, light or system). */
+export function ThemedToaster() {
+  const { theme } = useTheme();
+  return <Toaster theme={theme} position="top-right" richColors closeButton />;
+}
 
 function AppContent() {
   const { isPostComposerOpen, closePostComposer, composerInitialCategoryId } = useUI();
@@ -72,7 +79,7 @@ function App() {
   return (
     <QueryClientProvider client={queryClient}>
       <ThemeProvider defaultTheme="dark" storageKey="talkcs-ui-theme">
-        <Toaster theme="dark" position="top-right" richColors closeButton />
+        <ThemedToaster />
         <BrowserRouter>
           <AuthProvider>
             <UIProvider>

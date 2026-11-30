@@ -1,7 +1,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '../context/useAuth';
 import {
-    getCalendarEvents,
+    getAllCalendarEvents,
     createCalendarEvent,
     deleteCalendarEvent,
     submitEventProposal,
@@ -54,8 +54,7 @@ export default function CalendarPage() {
     useEffect(() => {
         const fetchEvents = () => {
             setLoading(true);
-            const now = new Date();
-            getCalendarEvents(now.getFullYear(), now.getMonth() + 1)
+            getAllCalendarEvents()
                 .then(data => setEvents(data.events))
                 .catch(() => setEvents([]))
                 .finally(() => setLoading(false));

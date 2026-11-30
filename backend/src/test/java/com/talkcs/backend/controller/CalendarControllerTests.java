@@ -23,6 +23,8 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -50,6 +52,14 @@ class CalendarControllerTests {
         when(calendarService.getEventsByMonth(eq(2026), eq(5), any(), any())).thenReturn(Map.of("events", java.util.List.of()));
         mockMvc.perform(get("/api/calendar").param("year", "2026").param("month", "5"))
             .andExpect(status().isOk());
+    }
+
+    @Test
+    void getEvents_withoutMonth_returnsAllVisibleEvents() throws Exception {
+        when(calendarService.getAllVisibleEvents(any(), any())).thenReturn(Map.of("events", java.util.List.of()));
+        mockMvc.perform(get("/api/calendar")).andExpect(status().isOk());
+        verify(calendarService).getAllVisibleEvents(null, "me@t.com");
+        verify(calendarService, never()).getEventsByMonth(anyInt(), anyInt(), any(), any());
     }
 
     @Test

@@ -19,6 +19,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -36,6 +37,39 @@ class CalendarServiceTests {
         r.setStartDate(LocalDate.now()); r.setEndDate(LocalDate.now().plusDays(1));
         r.setEventType("EXAM");
         return r;
+    }
+
+    private CalendarEvent event(long id, LocalDate start, boolean isPublic, User creator) {
+        return CalendarEvent.builder().id(id).title("e" + id).startDate(start).endDate(start)
+            .eventType(EventType.EXAM).publicEvent(isPublic).createdBy(creator).build();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void getAllVisibleEvents_returnsPublicAndOwnPrivateEvents_sortedByDate() {
+        User me = User.builder().id(3L).username("me").email("me@t.com").role("STUDENT").build();
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(me));
+        when(calendarEventRepository.findPublicByDateRange(any(), any()))
+            .thenReturn(List.of(event(2L, LocalDate.of(2026, 12, 5), true, me)));
+        when(calendarEventRepository.findPrivateByUserAndDateRange(eq(3L), any(), any()))
+            .thenReturn(List.of(event(1L, LocalDate.of(2026, 1, 9), false, me)));
+
+        var result = calendarService.getAllVisibleEvents(null, "me@t.com");
+
+        List<CalendarEventResponse> events = (List<CalendarEventResponse>) result.get("events");
+        assertThat(events).extracting(CalendarEventResponse::getId).containsExactly(1L, 2L);
+        assertThat(result).doesNotContainKey("month");
+    }
+
+    @Test
+    void getEventsByMonth_queriesTheWholeMonth() {
+        User me = User.builder().id(3L).email("me@t.com").role("STUDENT").build();
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(me));
+
+        var result = calendarService.getEventsByMonth(2026, 2, null, "me@t.com");
+
+        verify(calendarEventRepository).findPublicByDateRange(LocalDate.of(2026, 2, 1), LocalDate.of(2026, 2, 28));
+        assertThat(result).containsEntry("year", 2026).containsEntry("month", 2);
     }
 
     @Test

@@ -25,9 +25,12 @@ public class CalendarController {
 
     @GetMapping
     public ResponseEntity<Map<String, Object>> getEventsByMonth(
-            @RequestParam int year,
-            @RequestParam int month,
+            @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month,
             @RequestParam(required = false) Long categoryId) {
+        if (year == null || month == null) {
+            return ResponseEntity.ok(calendarService.getAllVisibleEvents(categoryId, currentEmail()));
+        }
         return ResponseEntity.ok(calendarService.getEventsByMonth(year, month, categoryId, currentEmail()));
     }
 

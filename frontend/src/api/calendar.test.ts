@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getCalendarEvents, getUpcomingEvents, createCalendarEvent, submitEventProposal } from './calendar';
+import { getCalendarEvents, getAllCalendarEvents, getUpcomingEvents, createCalendarEvent, submitEventProposal } from './calendar';
 import api from './api';
 
 vi.mock('./api', () => ({
@@ -11,6 +11,14 @@ const mockPost = api.post as ReturnType<typeof vi.fn>;
 
 describe('calendar API', () => {
     beforeEach(() => vi.clearAllMocks());
+
+    it('getAllCalendarEvents requests all visible events without a month', async () => {
+        mockGet.mockResolvedValue({ data: { events: [] } });
+        await getAllCalendarEvents();
+        expect(mockGet).toHaveBeenCalledWith('/api/calendar', { params: {} });
+        await getAllCalendarEvents(4);
+        expect(mockGet).toHaveBeenLastCalledWith('/api/calendar', { params: { categoryId: 4 } });
+    });
 
     it('getCalendarEvents passes year/month/categoryId', async () => {
         mockGet.mockResolvedValue({ data: { events: [] } });

@@ -23,11 +23,27 @@ public class CalendarService {
     private final CategoryRepository categoryRepository;
     private final UserRepository userRepository;
 
+    // Date range that covers every event, used when all visible events are requested
+    private static final LocalDate ALL_FROM = LocalDate.of(1970, 1, 1);
+    private static final LocalDate ALL_TO = LocalDate.of(2999, 12, 31);
+
     public Map<String, Object> getEventsByMonth(int year, int month, Long categoryId, String email) {
         YearMonth ym = YearMonth.of(year, month);
-        LocalDate start = ym.atDay(1);
-        LocalDate end = ym.atEndOfMonth();
+        Map<String, Object> result = new HashMap<>();
+        result.put("events", getVisibleEvents(ym.atDay(1), ym.atEndOfMonth(), categoryId, email));
+        result.put("year", year);
+        result.put("month", month);
+        return result;
+    }
 
+    /** All events visible to the user: every public event and the user's own private events. */
+    public Map<String, Object> getAllVisibleEvents(Long categoryId, String email) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("events", getVisibleEvents(ALL_FROM, ALL_TO, categoryId, email));
+        return result;
+    }
+
+    private List<CalendarEventResponse> getVisibleEvents(LocalDate start, LocalDate end, Long categoryId, String email) {
         User currentUser = userRepository.findByEmail(email)
             .orElseThrow(() -> new RuntimeException("User not found"));
         boolean isAdmin = "ADMIN".equals(currentUser.getRole());
@@ -41,16 +57,10 @@ public class CalendarService {
                 ? calendarEventRepository.findPrivateByUserAndCategoryAndDateRange(currentUser.getId(), categoryId, start, end)
                 : calendarEventRepository.findPrivateByUserAndDateRange(currentUser.getId(), start, end));
 
-        List<CalendarEventResponse> responses = Stream.concat(publicEvents.stream(), privateEvents.stream())
+        return Stream.concat(publicEvents.stream(), privateEvents.stream())
             .sorted(Comparator.comparing(CalendarEvent::getStartDate))
             .map(CalendarEventResponse::from)
             .toList();
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("events", responses);
-        result.put("year", year);
-        result.put("month", month);
-        return result;
     }
 
     public Map<String, Object> getUpcomingEvents(Long categoryId, int limit) {

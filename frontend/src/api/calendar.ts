@@ -44,6 +44,12 @@ export const getCalendarEvents = (year: number, month: number, categoryId?: numb
         params: { year, month, ...(categoryId != null ? { categoryId } : {}) },
     }).then(r => r.data);
 
+/** All events visible to the user, so every calendar view and period can be shown. */
+export const getAllCalendarEvents = (categoryId?: number) =>
+    api.get<{ events: CalendarEvent[] }>('/api/calendar', {
+        params: categoryId != null ? { categoryId } : {},
+    }).then(r => r.data);
+
 export const getUpcomingEvents = (categoryId?: number, limit = 5) =>
     api.get<{ events: CalendarEvent[]; count: number }>('/api/calendar/upcoming', {
         params: { limit, ...(categoryId != null ? { categoryId } : {}) },
