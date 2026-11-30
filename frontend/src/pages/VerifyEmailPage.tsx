@@ -1,22 +1,37 @@
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import axios from 'axios';
 import { verifyEmail } from '../api/auth';
 
-/** Opened from the confirmation email: confirms the address with the token in the link. */
+/**
+ * Opened from the confirmation email. Asks for the account's password, so that only the
+ * person who registered can confirm it, even if someone else clicks the link.
+ */
 export default function VerifyEmailPage() {
     const [searchParams] = useSearchParams();
     const token = searchParams.get('token') ?? '';
-    const [status, setStatus] = useState<'verifying' | 'done' | 'error'>(token ? 'verifying' : 'error');
-    // The token works only once, so the request must not repeat (React StrictMode runs effects twice)
-    const requested = useRef(false);
+    const [password, setPassword] = useState('');
+    const [status, setStatus] = useState<'form' | 'done' | 'invalid'>(token ? 'form' : 'invalid');
+    const [error, setError] = useState('');
+    const [loading, setLoading] = useState(false);
 
-    useEffect(() => {
-        if (!token || requested.current) return;
-        requested.current = true;
-        verifyEmail(token)
-            .then(() => setStatus('done'))
-            .catch(() => setStatus('error'));
-    }, [token]);
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setError('');
+        setLoading(true);
+        try {
+            await verifyEmail(token, password);
+            setStatus('done');
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err) && err.response?.data === 'Incorrect password') {
+                setError('Incorrect password.');
+            } else {
+                setStatus('invalid');
+            }
+        } finally {
+            setLoading(false);
+        }
+    };
 
     return (
         <div className="min-h-screen bg-background flex items-center justify-center p-4">
@@ -29,24 +44,52 @@ export default function VerifyEmailPage() {
                     <p className="text-muted-foreground text-sm mt-2">Email confirmation</p>
                 </div>
 
-                <div className="bg-card rounded-xl shadow-sm p-8 border border-border text-center space-y-3">
-                    {status === 'verifying' && <p className="text-muted-foreground text-sm">Confirming your email...</p>}
+                <div className="bg-card rounded-xl shadow-sm p-8 border border-border">
+                    {status === 'form' && (
+                        <form onSubmit={handleSubmit} className="space-y-4">
+                            <p className="text-muted-foreground text-sm">
+                                Enter the password you chose when registering to confirm your email address.
+                            </p>
+                            <div>
+                                <label htmlFor="verify-password" className="block text-sm font-medium text-foreground mb-1">Password</label>
+                                <input
+                                    id="verify-password"
+                                    type="password"
+                                    required
+                                    value={password}
+                                    onChange={e => setPassword(e.target.value)}
+                                    className="w-full bg-muted border border-border rounded text-foreground text-sm px-3 py-2 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                                />
+                            </div>
+                            {error && <p className="text-destructive text-sm text-center">{error}</p>}
+                            <button
+                                type="submit"
+                                disabled={loading || !password}
+                                className="w-full bg-primary hover:bg-primary/90 disabled:opacity-60 text-white text-sm font-medium rounded py-2 transition"
+                            >
+                                {loading ? 'Confirming...' : 'Confirm email'}
+                            </button>
+                            <p className="text-muted-foreground text-xs text-center">
+                                Didn't create this account? You can ignore this page, or use{' '}
+                                <Link to="/forgot-password" className="text-primary hover:underline">Forgot password</Link>{' '}
+                                to take over your address.
+                            </p>
+                        </form>
+                    )}
                     {status === 'done' && (
-                        <>
+                        <div className="text-center space-y-3">
                             <p className="text-foreground text-sm font-medium">Your email is confirmed.</p>
                             <Link to="/login" className="inline-block bg-primary hover:bg-primary/90 text-white text-sm font-medium rounded px-4 py-2 transition">
                                 Sign in
                             </Link>
-                        </>
+                        </div>
                     )}
-                    {status === 'error' && (
-                        <>
+                    {status === 'invalid' && (
+                        <div className="text-center space-y-3">
                             <p className="text-destructive text-sm">This confirmation link is invalid or has expired.</p>
-                            <p className="text-muted-foreground text-sm">
-                                Sign in with your email and password to get a new link.
-                            </p>
+                            <p className="text-muted-foreground text-sm">Sign in with your email and password to get a new link.</p>
                             <Link to="/login" className="text-primary hover:text-primary/80 hover:underline text-sm">Go to sign in</Link>
-                        </>
+                        </div>
                     )}
                 </div>
             </div>

@@ -11,6 +11,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
@@ -30,6 +31,7 @@ class EmailVerificationServiceTests {
     @Mock private EmailVerificationTokenRepository tokenRepository;
     @Mock private UserRepository userRepository;
     @Mock private EmailService emailService;
+    @Mock private PasswordEncoder passwordEncoder;
     @InjectMocks private EmailVerificationService service;
 
     @BeforeEach
@@ -38,7 +40,7 @@ class EmailVerificationServiceTests {
     }
 
     private User unverified() {
-        return User.builder().id(1L).email("new@test.com").username("new").build();
+        return User.builder().id(1L).email("new@test.com").username("new").password("ENC").build();
     }
 
     @Test
@@ -69,8 +71,9 @@ class EmailVerificationServiceTests {
         EmailVerificationToken token = EmailVerificationToken.builder()
             .token("abc").user(user).expiresAt(LocalDateTime.now().plusHours(1)).build();
         when(tokenRepository.findByToken("abc")).thenReturn(Optional.of(token));
+        when(passwordEncoder.matches("Password1!", "ENC")).thenReturn(true);
 
-        service.verify("abc");
+        service.verify("abc", "Password1!");
 
         assertThat(user.isEmailVerified()).isTrue();
         verify(userRepository).save(user);
@@ -78,10 +81,27 @@ class EmailVerificationServiceTests {
     }
 
     @Test
+    void verify_requiresTheAccountPassword() {
+        // e.g. someone registered another person's address, and that person clicks the link
+        User user = unverified();
+        EmailVerificationToken token = EmailVerificationToken.builder()
+            .token("abc").user(user).expiresAt(LocalDateTime.now().plusHours(1)).build();
+        when(tokenRepository.findByToken("abc")).thenReturn(Optional.of(token));
+        when(passwordEncoder.matches("guess", "ENC")).thenReturn(false);
+
+        assertThatThrownBy(() -> service.verify("abc", "guess")).hasMessage("Incorrect password");
+        assertThatThrownBy(() -> service.verify("abc", null)).hasMessage("Incorrect password");
+        assertThat(user.isEmailVerified()).isFalse();
+        // the link stays usable for the real owner
+        verify(tokenRepository, never()).delete(any());
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
     void verify_rejectsUnknownOrUsedToken() {
         when(tokenRepository.findByToken(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.verify("used"))
+        assertThatThrownBy(() -> service.verify("used", "Password1!"))
             .hasMessage("Invalid or expired verification link");
         verify(userRepository, never()).save(any());
     }
@@ -93,7 +113,7 @@ class EmailVerificationServiceTests {
             .token("old").user(user).expiresAt(LocalDateTime.now().minusMinutes(1)).build();
         when(tokenRepository.findByToken("old")).thenReturn(Optional.of(token));
 
-        assertThatThrownBy(() -> service.verify("old"))
+        assertThatThrownBy(() -> service.verify("old", "Password1!"))
             .hasMessage("Invalid or expired verification link");
         assertThat(user.isEmailVerified()).isFalse();
         verify(tokenRepository).delete(token);

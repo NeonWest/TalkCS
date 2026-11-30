@@ -43,6 +43,8 @@ class AuthServiceTests {
     @Test
     void register_savesUnverifiedUserAndSendsConfirmation() {
         RegisterRequest req = registerReq();
+        when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(false);
+        when(userRepository.existsByUsername(req.getUsername())).thenReturn(false);
         when(passwordEncoder.encode("Password1!")).thenReturn("ENC");
 
         String email = authService.register(req);
@@ -60,6 +62,8 @@ class AuthServiceTests {
     @Test
     void register_keepsAccountWhenConfirmationEmailFails() {
         RegisterRequest req = registerReq();
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(userRepository.existsByUsername(any())).thenReturn(false);
         doThrow(new RuntimeException("mail down")).when(emailVerificationService).sendVerification(any());
 
         assertThat(authService.register(req)).isEqualTo("new@test.com");
@@ -70,6 +74,8 @@ class AuthServiceTests {
     void register_normalizesEmailToLowercase() {
         RegisterRequest req = registerReq();
         req.setEmail("  New@Test.COM ");
+        when(userRepository.existsByEmailIgnoreCase("new@test.com")).thenReturn(false);
+        when(userRepository.existsByUsername(any())).thenReturn(false);
 
         String email = authService.register(req);
 
@@ -82,8 +88,7 @@ class AuthServiceTests {
     @Test
     void register_throwsWhenEmailExists() {
         RegisterRequest req = registerReq();
-        User verified = User.builder().id(3L).email("new@test.com").emailVerified(true).build();
-        when(userRepository.findByEmailNormalized("new@test.com")).thenReturn(Optional.of(verified));
+        when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(true);
 
         assertThatThrownBy(() -> authService.register(req))
             .hasMessage("Email already exists");
@@ -93,8 +98,8 @@ class AuthServiceTests {
     @Test
     void register_throwsWhenUsernameExists() {
         RegisterRequest req = registerReq();
-        User other = User.builder().id(4L).username("newuser").email("other@test.com").build();
-        when(userRepository.findByUsername("newuser")).thenReturn(Optional.of(other));
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(userRepository.existsByUsername(req.getUsername())).thenReturn(true);
 
         assertThatThrownBy(() -> authService.register(req))
             .hasMessage("Username already exists");
@@ -104,8 +109,9 @@ class AuthServiceTests {
     @Test
     void register_translatesEmailConstraintViolation() {
         RegisterRequest req = registerReq();
-        // the checks pass, then a concurrent request wins the race
-        when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(true);
+        // first check passes, then a concurrent request wins the race
+        when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(false, true);
+        when(userRepository.existsByUsername(any())).thenReturn(false);
         when(userRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
 
         assertThatThrownBy(() -> authService.register(req))
@@ -116,6 +122,7 @@ class AuthServiceTests {
     void register_translatesUsernameConstraintViolation() {
         RegisterRequest req = registerReq();
         when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(false);
+        when(userRepository.existsByUsername(any())).thenReturn(false);
         when(userRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_username"));
 
         assertThatThrownBy(() -> authService.register(req))
@@ -217,34 +224,5 @@ class AuthServiceTests {
         when(passwordEncoder.matches("wrong", "ENC")).thenReturn(false);
 
         assertThatThrownBy(() -> authService.login(req)).hasMessage("Invalid credentials");
-    }
-
-    @Test
-    void register_replacesUnconfirmedAccountWithSameEmail() {
-        // someone else registered this address earlier but never confirmed it
-        User squatter = User.builder().id(9L).username("squatter").email("new@test.com")
-            .password("ATTACKER").role("STUDENT").emailVerified(false).build();
-        when(userRepository.findByEmailNormalized("new@test.com")).thenReturn(Optional.of(squatter));
-        when(passwordEncoder.encode("Password1!")).thenReturn("OWNER");
-
-        authService.register(registerReq());
-
-        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getId()).isEqualTo(9L);
-        assertThat(saved.getValue().getUsername()).isEqualTo("newuser");
-        assertThat(saved.getValue().getPassword()).isEqualTo("OWNER");
-        assertThat(saved.getValue().isEmailVerified()).isFalse();
-        // a fresh link; sendVerification also removes the earlier ones
-        verify(emailVerificationService).sendVerification(saved.getValue());
-    }
-
-    @Test
-    void register_unconfirmedAccountMayKeepItsOwnUsername() {
-        User pending = User.builder().id(9L).username("newuser").email("new@test.com").emailVerified(false).build();
-        when(userRepository.findByEmailNormalized("new@test.com")).thenReturn(Optional.of(pending));
-        when(userRepository.findByUsername("newuser")).thenReturn(Optional.of(pending));
-
-        assertThat(authService.register(registerReq())).isEqualTo("new@test.com");
     }
 }

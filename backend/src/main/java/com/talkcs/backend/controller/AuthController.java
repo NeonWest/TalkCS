@@ -33,7 +33,7 @@ public class AuthController {
 
     @PostMapping("/verify-email")
     public ResponseEntity<String> verifyEmail(@RequestBody Map<String, String> request) {
-        emailVerificationService.verify(request.get("token"));
+        emailVerificationService.verify(request.get("token"), request.get("password"));
         return ResponseEntity.ok("Email verified. You can now sign in.");
     }
 

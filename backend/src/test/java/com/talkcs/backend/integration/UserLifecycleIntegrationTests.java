@@ -72,9 +72,13 @@ class UserLifecycleIntegrationTests {
                 .content(loginJson))
                 .andExpect(status().isForbidden());
 
-        // 3. Confirm with the token from the emailed link (single use)
+        // 3. Confirm with the token from the emailed link and the account password (single use)
         String token0 = verificationTokenRepository.findAll().get(0).getToken();
-        String verifyJson = "{\"token\":\"" + token0 + "\"}";
+        mockMvc.perform(post("/api/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"" + token0 + "\",\"password\":\"WrongPass1!\"}"))
+                .andExpect(status().isBadRequest());
+        String verifyJson = "{\"token\":\"" + token0 + "\",\"password\":\"Password123!\"}";
         mockMvc.perform(post("/api/auth/verify-email")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(verifyJson))

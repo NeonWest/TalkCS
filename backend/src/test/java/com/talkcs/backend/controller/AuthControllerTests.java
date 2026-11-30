@@ -130,19 +130,19 @@ class AuthControllerTests {
     void verifyEmail_returns200ForValidToken() throws Exception {
         mockMvc.perform(post("/api/auth/verify-email")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"token\":\"abc\"}"))
+                .content("{\"token\":\"abc\",\"password\":\"Password1!\"}"))
             .andExpect(status().isOk());
-        verify(emailVerificationService).verify("abc");
+        verify(emailVerificationService).verify("abc", "Password1!");
     }
 
     @Test
     void verifyEmail_returns400ForInvalidToken() throws Exception {
         doThrow(new RuntimeException("Invalid or expired verification link"))
-            .when(emailVerificationService).verify("bad");
+            .when(emailVerificationService).verify("bad", "Password1!");
 
         mockMvc.perform(post("/api/auth/verify-email")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"token\":\"bad\"}"))
+                .content("{\"token\":\"bad\",\"password\":\"Password1!\"}"))
             .andExpect(status().isBadRequest());
     }
 

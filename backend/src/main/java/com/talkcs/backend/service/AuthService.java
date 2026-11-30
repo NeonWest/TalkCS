@@ -31,23 +31,19 @@ public class AuthService {
      */
     public String register(RegisterRequest request){
         String email = normalizeEmail(request.getEmail());
-        User pending = userRepository.findByEmailNormalized(email).orElse(null);
-        if (pending != null && pending.isEmailVerified()) {
+        if(userRepository.existsByEmailIgnoreCase(email)){
             throw new RuntimeException("Email already exists");
         }
-        User sameName = userRepository.findByUsername(request.getUsername()).orElse(null);
-        if (sameName != null && (pending == null || !sameName.getId().equals(pending.getId()))) {
+        if(userRepository.existsByUsername(request.getUsername())){
             throw new RuntimeException("Username already exists");
         }
-        // An unconfirmed account proves nothing about who owns the address. Registering again
-        // with the same email replaces it (name, password, earlier links), so a stranger cannot
-        // reserve someone else's email with a password of their own choosing.
-        User user = pending != null ? pending : User.builder().role("STUDENT").build();
-        user.setUsername(request.getUsername());
-        user.setEmail(email);
-        user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setCreatedAt(LocalDateTime.now());
-        user.setEmailVerified(false);
+        User user = User.builder().username(request.getUsername())
+        .email(email)
+        .password(passwordEncoder.encode(request.getPassword()))
+        .role("STUDENT")
+        .createdAt(LocalDateTime.now())
+        .emailVerified(false)
+        .build();
         try {
             userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException e) {

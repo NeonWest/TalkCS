@@ -29,8 +29,8 @@ describe('auth API', () => {
 
     it('verifyEmail posts the token', async () => {
         (api.post as ReturnType<typeof vi.fn>).mockResolvedValue({ data: 'ok' });
-        await verifyEmail('abc');
-        expect(api.post).toHaveBeenCalledWith('/api/auth/verify-email', { token: 'abc' });
+        await verifyEmail('abc', 'pw');
+        expect(api.post).toHaveBeenCalledWith('/api/auth/verify-email', { token: 'abc', password: 'pw' });
     });
 
     it('resendVerification posts the email', async () => {

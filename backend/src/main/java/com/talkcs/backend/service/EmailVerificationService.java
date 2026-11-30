@@ -7,6 +7,7 @@ import com.talkcs.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
@@ -25,6 +26,7 @@ public class EmailVerificationService {
     private final EmailVerificationTokenRepository tokenRepository;
     private final UserRepository userRepository;
     private final EmailService emailService;
+    private final PasswordEncoder passwordEncoder;
 
     @Value("${app.base-url}")
     private String baseUrl;
@@ -54,9 +56,10 @@ public class EmailVerificationService {
                 + "<p>Welcome to TalkCS! Click the link below to confirm your email address. "
                 + "It expires in " + VALID_HOURS + " hours.</p>"
                 + "<p><a href='" + safeLink + "' style='color:#ea580c'>" + safeLink + "</a></p>"
-                + "<p>If you did not create a TalkCS account, do not click the link: someone may have "
-                + "entered your address by mistake. Without confirmation the account cannot be used, "
-                + "and you can still register yourself with this address at any time.</p>"
+                + "<p>Confirming asks for the password you chose when registering.</p>"
+                + "<p>If you did not create a TalkCS account, ignore this email: the account cannot be "
+                + "used without confirmation. To use this address yourself, choose \"Forgot password\" "
+                + "on the sign-in page.</p>"
                 + "</div>";
         emailService.sendTransactionalEmail(user, "Confirm your TalkCS email", body);
     }
@@ -70,9 +73,14 @@ public class EmailVerificationService {
                 .ifPresent(this::sendVerification);
     }
 
-    /** Marks the account as verified; the token can be used only once. */
+    /**
+     * Marks the account as verified. The link proves ownership of the mailbox; the password
+     * proves that the same person chose the account's credentials, so someone who registered
+     * another person's address cannot have it confirmed by an unsuspecting click. The token
+     * can be used only once.
+     */
     @Transactional
-    public void verify(String token) {
+    public void verify(String token, String password) {
         EmailVerificationToken verification = tokenRepository.findByToken(token == null ? "" : token)
                 .orElseThrow(() -> new RuntimeException("Invalid or expired verification link"));
         if (verification.getExpiresAt().isBefore(LocalDateTime.now())) {
@@ -80,6 +88,10 @@ public class EmailVerificationService {
             throw new RuntimeException("Invalid or expired verification link");
         }
         User user = verification.getUser();
+        if (password == null || !passwordEncoder.matches(password, user.getPassword())) {
+            // The token stays valid, so the owner can retry with the right password
+            throw new RuntimeException("Incorrect password");
+        }
         user.setEmailVerified(true);
         userRepository.save(user);
         tokenRepository.delete(verification);

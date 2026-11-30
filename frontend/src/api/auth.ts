@@ -30,8 +30,9 @@ export const register = async (data: RegisterRequest): Promise<RegisterResponse>
     return response.data;
 };
 
-export const verifyEmail = async (token: string): Promise<string> => {
-    const response = await api.post<string>('/api/auth/verify-email', { token });
+/** Confirms the address; the password shows that the account was created by the mailbox owner. */
+export const verifyEmail = async (token: string, password: string): Promise<string> => {
+    const response = await api.post<string>('/api/auth/verify-email', { token, password });
     return response.data;
 };
 
