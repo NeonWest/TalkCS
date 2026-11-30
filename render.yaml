@@ -1,0 +1,44 @@
+# Render Blueprint: a free web service running the Docker image and a free PostgreSQL
+# database. In Render: New > Blueprint, select this repository, then enter RESEND_API_KEY.
+services:
+  - type: web
+    name: talkcs
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: DB_HOST
+        fromDatabase:
+          name: talkcs-db
+          property: host
+      - key: DB_PORT
+        fromDatabase:
+          name: talkcs-db
+          property: port
+      - key: DB_NAME
+        fromDatabase:
+          name: talkcs-db
+          property: database
+      - key: DB_USERNAME
+        fromDatabase:
+          name: talkcs-db
+          property: user
+      - key: DB_PASSWORD
+        fromDatabase:
+          name: talkcs-db
+          property: password
+      # Random 256-bit Base64 value, generated once by Render
+      - key: JWT_SECRET
+        generateValue: true
+      # Entered in the Render dashboard when the Blueprint is created
+      - key: RESEND_API_KEY
+        sync: false
+
+databases:
+  - name: talkcs-db
+    plan: free
+    region: frankfurt
+    databaseName: talkcs
+    user: talkcs

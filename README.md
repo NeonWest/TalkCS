@@ -77,6 +77,24 @@ npm run dev
 
 Frontend runs on `http://localhost:5173`
 
+## Deploying to Render
+
+The repository contains a `Dockerfile` (one image with the backend and the built frontend)
+and a `render.yaml` Blueprint that creates a free web service and a free PostgreSQL database.
+
+1. In Render, choose **New → Blueprint** and select this repository.
+2. When asked, enter `RESEND_API_KEY`. The database settings, a random `JWT_SECRET`, the
+   port and the public URL (`APP_BASE_URL`, taken from Render) are set automatically.
+3. After the first deploy, register an account. To make it an administrator, connect to the
+   database with the *External Database URL* from Render and run
+   `UPDATE users SET role='ADMIN' WHERE email='you@example.com';`
+
+Limits of the free plan: the service sleeps after 15 minutes without traffic (the first
+request then takes about a minute), the free database expires after 30 days, and uploaded
+files (avatars, resources) are lost when the service restarts. With Resend's test sender,
+emails only reach the Resend account owner's address; set `MAIL_LOG_LINKS=true` in the
+service's environment to find confirmation links in the Render logs.
+
 ## API Endpoints
 
 | Method | Endpoint | Auth | Description |

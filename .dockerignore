@@ -1,0 +1,15 @@
+# Keep the build context small and free of secrets and local build output
+.env
+.env.*
+.git
+.claude
+.vscode
+.idea
+docs
+SS
+**/node_modules
+frontend/dist
+backend/build
+backend/.gradle
+**/uploads
+**/hs_err_pid*.log
