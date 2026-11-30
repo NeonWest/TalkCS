@@ -19,6 +19,7 @@ import { Button } from '../components/ui/button';
 import { Card } from '../components/ui/card';
 import { Badge } from '../components/ui/badge';
 import { Check, X } from 'lucide-react';
+import { toLocalDateString } from '../lib/dates';
 
 const EVENT_TYPE_TO_COLOR: Record<string, string> = {
     EXAM: 'red',
@@ -83,8 +84,8 @@ export default function CalendarPage() {
     }, [events]);
 
     const handleCreate = async (event: Omit<Event, "id">) => {
-        const startDate = event.startTime.toISOString().split('T')[0];
-        const endDate = event.endTime.toISOString().split('T')[0];
+        const startDate = toLocalDateString(event.startTime);
+        const endDate = toLocalDateString(event.endTime);
         const categoryId = categories.find(c => c.name === event.category)?.id;
         const eventType = COLOR_TO_EVENT_TYPE[event.color] || 'OTHER';
 
@@ -127,8 +128,8 @@ export default function CalendarPage() {
         const payload: CalendarEventRequest = {
             title: eventUpdate.title || existing.title,
             description: eventUpdate.description || existing.description,
-            startDate: eventUpdate.startTime ? eventUpdate.startTime.toISOString().split('T')[0] : existing.startDate,
-            endDate: eventUpdate.endTime ? eventUpdate.endTime.toISOString().split('T')[0] : existing.endDate,
+            startDate: eventUpdate.startTime ? toLocalDateString(eventUpdate.startTime) : existing.startDate,
+            endDate: eventUpdate.endTime ? toLocalDateString(eventUpdate.endTime) : existing.endDate,
             categoryId: categories.find(c => c.name === eventUpdate.category)?.id || existing.categoryId,
             eventType: COLOR_TO_EVENT_TYPE[eventUpdate.color || ''] || existing.eventType,
             publicEvent: eventUpdate.publicEvent !== undefined ? eventUpdate.publicEvent : existing.publicEvent

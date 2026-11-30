@@ -28,6 +28,8 @@ export default function ProfilePage() {
     const [editAvatarFile, setEditAvatarFile] = useState<File | null>(null);
     const [editSaving, setEditSaving] = useState(false);
 
+    const isOwnProfile = isAuthenticated && !!user && user.username === username;
+
     const refreshUserPosts = async (targetUsername: string) => {
         const updated = await getUserPosts(targetUsername);
         setPosts(updated);
@@ -40,20 +42,37 @@ export default function ProfilePage() {
             return;
         }
 
+        let cancelled = false;
         setError('');
         setLoading(true);
+        setProfile(null);
+        setPosts([]);
+        setActiveTab('posts');
         Promise.all([
             getUserProfile(username).then(p => {
+                if (cancelled) return;
                 setProfile(p);
                 setFollowing(p.followedByCurrentUser);
                 setFollowerCount(p.followerCount);
             }),
-            getUserPosts(username).then(setPosts),
-            getUserBookmarks(username).then(setBookmarks),
+            getUserPosts(username).then(p => { if (!cancelled) setPosts(p); }),
         ])
-            .catch(() => setError('Failed to load profile.'))
-            .finally(() => setLoading(false));
+            .catch(() => { if (!cancelled) setError('Failed to load profile.'); })
+            .finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
     }, [username]);
+
+    // Bookmarks are private to their owner: only fetch them on your own profile,
+    // and outside the Promise.all so a failure never breaks the rest of the page.
+    useEffect(() => {
+        setBookmarks([]);
+        if (!username || !isOwnProfile) return;
+        let cancelled = false;
+        getUserBookmarks(username)
+            .then(b => { if (!cancelled) setBookmarks(b); })
+            .catch(() => { /* bookmarks are optional; leave the list empty */ });
+        return () => { cancelled = true; };
+    }, [username, isOwnProfile]);
 
     return (
         <div className="min-h-screen bg-background text-foreground">
@@ -191,7 +210,7 @@ export default function ProfilePage() {
                         {/* Posts / Saved Tabs */}
                         <div>
                             <div className="flex gap-2 mb-3">
-                                {(['posts', 'saved'] as const).map(tab => (
+                                {(isOwnProfile ? (['posts', 'saved'] as const) : (['posts'] as const)).map(tab => (
                                     <button key={tab} onClick={() => setActiveTab(tab)}
                                         className={`px-4 py-1.5 rounded-lg text-sm font-medium transition ${activeTab === tab ? 'bg-primary text-primary-foreground' : 'border border-border text-muted-foreground hover:bg-accent/50'}`}>
                                         {tab === 'posts' ? 'Recent Posts' : 'Saved Posts'}
@@ -199,10 +218,11 @@ export default function ProfilePage() {
                                 ))}
                             </div>
                             {(() => {
-                                const list = activeTab === 'posts' ? posts : bookmarks;
+                                const showSaved = activeTab === 'saved' && isOwnProfile;
+                                const list = showSaved ? bookmarks : posts;
                                 if (list.length === 0) return (
                                     <div className="bg-background rounded-xl shadow-sm p-12 text-center text-muted-foreground border border-border">
-                                        {activeTab === 'posts' ? 'No posts yet.' : 'No saved posts.'}
+                                        {showSaved ? 'No saved posts.' : 'No posts yet.'}
                                     </div>
                                 );
                                 return (
@@ -219,7 +239,7 @@ export default function ProfilePage() {
                                                             {post.commentCount} comment{post.commentCount !== 1 ? 's' : ''}
                                                         </p>
                                                     </div>
-                                                    {isAuthenticated && activeTab === 'posts' && (
+                                                    {isAuthenticated && !showSaved && (
                                                         <div className="flex items-center gap-1 shrink-0">
                                                             <button onClick={async (e) => { e.stopPropagation(); setVotingPostId(post.id); try { await voteOnPost(post.id, 1); if (username) await refreshUserPosts(username); } finally { setVotingPostId(null); } }}
                                                                 disabled={votingPostId === post.id}

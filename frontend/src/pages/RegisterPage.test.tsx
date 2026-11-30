@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import RegisterPage from './RegisterPage';
 import { AuthProvider } from '../context/AuthContext';
 import * as authApi from '../api/auth';
@@ -11,11 +12,13 @@ vi.mock('../api/api', () => ({
 vi.mock('../api/auth', () => ({ register: vi.fn() }));
 
 const renderPage = () => render(
-    <MemoryRouter>
-        <AuthProvider>
-            <RegisterPage />
-        </AuthProvider>
-    </MemoryRouter>
+    <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter>
+            <AuthProvider>
+                <RegisterPage />
+            </AuthProvider>
+        </MemoryRouter>
+    </QueryClientProvider>
 );
 
 describe('RegisterPage', () => {
