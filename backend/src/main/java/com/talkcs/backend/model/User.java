@@ -33,12 +33,6 @@ public class User{
     @Column(columnDefinition = "boolean default true")
     private boolean emailNotificationsEnabled = true;
 
-    // New accounts start unverified (registration sets it explicitly). The column default
-    // only fills in accounts that existed before email verification was introduced.
-    @Builder.Default
-    @Column(columnDefinition = "boolean default true")
-    private boolean emailVerified = false;
-
     @Column(columnDefinition = "TEXT")
     private String bio;
 

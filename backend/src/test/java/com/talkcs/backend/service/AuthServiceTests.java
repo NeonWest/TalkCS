@@ -12,7 +12,6 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.Optional;
@@ -40,49 +39,33 @@ class AuthServiceTests {
         return r;
     }
 
+
+
+
     @Test
-    void register_savesUnverifiedUserAndSendsConfirmation() {
+    void register_startsPendingRegistrationWithoutCreatingAUser() {
         RegisterRequest req = registerReq();
-        when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(false);
-        when(userRepository.existsByUsername(req.getUsername())).thenReturn(false);
         when(passwordEncoder.encode("Password1!")).thenReturn("ENC");
 
         String email = authService.register(req);
 
-        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).saveAndFlush(saved.capture());
         assertThat(email).isEqualTo("new@test.com");
-        assertThat(saved.getValue().getRole()).isEqualTo("STUDENT");
-        assertThat(saved.getValue().isEmailVerified()).isFalse();
-        verify(emailVerificationService).sendVerification(saved.getValue());
-        // no login token before the address is confirmed
+        verify(emailVerificationService).startRegistration("newuser", "new@test.com", "ENC");
+        // the account is created only when the email is confirmed
+        verify(userRepository, never()).save(any());
+        verify(userRepository, never()).saveAndFlush(any());
         verify(jwtUtils, never()).generateToken(anyString());
-    }
-
-    @Test
-    void register_keepsAccountWhenConfirmationEmailFails() {
-        RegisterRequest req = registerReq();
-        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
-        when(userRepository.existsByUsername(any())).thenReturn(false);
-        doThrow(new RuntimeException("mail down")).when(emailVerificationService).sendVerification(any());
-
-        assertThat(authService.register(req)).isEqualTo("new@test.com");
-        verify(userRepository).saveAndFlush(any(User.class));
     }
 
     @Test
     void register_normalizesEmailToLowercase() {
         RegisterRequest req = registerReq();
         req.setEmail("  New@Test.COM ");
-        when(userRepository.existsByEmailIgnoreCase("new@test.com")).thenReturn(false);
-        when(userRepository.existsByUsername(any())).thenReturn(false);
+        when(passwordEncoder.encode(any())).thenReturn("ENC");
 
-        String email = authService.register(req);
-
-        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
-        verify(userRepository).saveAndFlush(saved.capture());
-        assertThat(saved.getValue().getEmail()).isEqualTo("new@test.com");
-        assertThat(email).isEqualTo("new@test.com");
+        assertThat(authService.register(req)).isEqualTo("new@test.com");
+        verify(userRepository).existsByEmailIgnoreCase("new@test.com");
+        verify(emailVerificationService).startRegistration("newuser", "new@test.com", "ENC");
     }
 
     @Test
@@ -106,28 +89,7 @@ class AuthServiceTests {
         verify(userRepository, never()).saveAndFlush(any());
     }
 
-    @Test
-    void register_translatesEmailConstraintViolation() {
-        RegisterRequest req = registerReq();
-        // first check passes, then a concurrent request wins the race
-        when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(false, true);
-        when(userRepository.existsByUsername(any())).thenReturn(false);
-        when(userRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_email"));
 
-        assertThatThrownBy(() -> authService.register(req))
-            .hasMessage("Email already exists");
-    }
-
-    @Test
-    void register_translatesUsernameConstraintViolation() {
-        RegisterRequest req = registerReq();
-        when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(false);
-        when(userRepository.existsByUsername(any())).thenReturn(false);
-        when(userRepository.saveAndFlush(any())).thenThrow(new DataIntegrityViolationException("uk_users_username"));
-
-        assertThatThrownBy(() -> authService.register(req))
-            .hasMessage("Username already exists");
-    }
 
 
     @Test
@@ -136,7 +98,7 @@ class AuthServiceTests {
         req.setEmail("user@test.com");
         req.setPassword("ok");
 
-        User u = User.builder().id(7L).email("user@test.com").username("user").password("ENC").role("STUDENT").emailVerified(true).build();
+        User u = User.builder().id(7L).email("user@test.com").username("user").password("ENC").role("STUDENT").build();
         when(userRepository.findByEmailNormalized("user@test.com")).thenReturn(Optional.of(u));
         when(passwordEncoder.matches("ok", "ENC")).thenReturn(true);
         when(jwtUtils.generateToken("user@test.com")).thenReturn("tkn");
@@ -152,7 +114,7 @@ class AuthServiceTests {
         LoginRequest req = new LoginRequest();
         req.setEmail(" User@Test.com ");
         req.setPassword("ok");
-        User u = User.builder().id(7L).email("user@test.com").password("ENC").role("STUDENT").emailVerified(true).build();
+        User u = User.builder().id(7L).email("user@test.com").password("ENC").role("STUDENT").build();
         when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(u));
         when(userRepository.findByEmailNormalized(anyString())).thenCallRealMethod();
         when(passwordEncoder.matches("ok", "ENC")).thenReturn(true);
@@ -166,7 +128,7 @@ class AuthServiceTests {
         LoginRequest req = new LoginRequest();
         req.setEmail("legacy@test.com");
         req.setPassword("ok");
-        User u = User.builder().id(8L).email("Legacy@Test.com").password("ENC").role("STUDENT").emailVerified(true).build();
+        User u = User.builder().id(8L).email("Legacy@Test.com").password("ENC").role("STUDENT").build();
         when(userRepository.findByEmail("legacy@test.com")).thenReturn(Optional.empty());
         when(userRepository.findFirstByEmailIgnoreCase("legacy@test.com")).thenReturn(Optional.of(u));
         when(userRepository.findByEmailNormalized(anyString())).thenCallRealMethod();
@@ -201,27 +163,27 @@ class AuthServiceTests {
             .hasMessage("Invalid credentials");
     }
 
+
+
     @Test
-    void login_refusesUnverifiedAccountWithCorrectPassword() {
+    void login_pendingRegistrationWithCorrectPasswordIsAskedToConfirm() {
         LoginRequest req = new LoginRequest();
         req.setEmail("new@test.com");
-        req.setPassword("ok");
-        User u = User.builder().email("new@test.com").password("ENC").build();
-        when(userRepository.findByEmailNormalized(any())).thenReturn(Optional.of(u));
-        when(passwordEncoder.matches("ok", "ENC")).thenReturn(true);
+        req.setPassword("Password1!");
+        when(userRepository.findByEmailNormalized(any())).thenReturn(Optional.empty());
+        when(emailVerificationService.isPending("new@test.com", "Password1!")).thenReturn(true);
 
         assertThatThrownBy(() -> authService.login(req)).isInstanceOf(EmailNotVerifiedException.class);
         verify(jwtUtils, never()).generateToken(anyString());
     }
 
     @Test
-    void login_unverifiedWithWrongPasswordGivesGenericError() {
+    void login_pendingRegistrationWithWrongPasswordGivesGenericError() {
         LoginRequest req = new LoginRequest();
         req.setEmail("new@test.com");
         req.setPassword("wrong");
-        User u = User.builder().email("new@test.com").password("ENC").build();
-        when(userRepository.findByEmailNormalized(any())).thenReturn(Optional.of(u));
-        when(passwordEncoder.matches("wrong", "ENC")).thenReturn(false);
+        when(userRepository.findByEmailNormalized(any())).thenReturn(Optional.empty());
+        when(emailVerificationService.isPending("new@test.com", "wrong")).thenReturn(false);
 
         assertThatThrownBy(() -> authService.login(req)).hasMessage("Invalid credentials");
     }

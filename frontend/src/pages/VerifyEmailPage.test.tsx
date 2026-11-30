@@ -60,4 +60,16 @@ describe('VerifyEmailPage', () => {
         renderAt('/verify-email');
         expect(screen.getByText(/invalid or has expired/i)).toBeInTheDocument();
     });
+
+    it('explains when the username was taken before confirming', async () => {
+        (authApi.verifyEmail as ReturnType<typeof vi.fn>).mockRejectedValue({
+            isAxiosError: true,
+            response: { status: 400, data: 'Username already exists. Please register again with another username.' },
+        });
+        renderAt('/verify-email?token=abc');
+        submit('Password1!');
+
+        expect(await screen.findByText(/username already exists/i)).toBeInTheDocument();
+        expect(screen.getByRole('link', { name: 'Register again' })).toBeInTheDocument();
+    });
 });

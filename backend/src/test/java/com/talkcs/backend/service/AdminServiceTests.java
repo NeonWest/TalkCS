@@ -32,7 +32,6 @@ class AdminServiceTests {
     @Mock private CommentRepository commentRepository;
     @Mock private ResourceRepository resourceRepository;
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
-    @Mock private EmailVerificationTokenRepository emailVerificationTokenRepository;
     @InjectMocks private AdminService adminService;
 
     private final User admin = User.builder().id(99L).username("root").email("root@t.com").role("ADMIN").build();

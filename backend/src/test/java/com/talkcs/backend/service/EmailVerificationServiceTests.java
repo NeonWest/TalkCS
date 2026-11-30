@@ -1,8 +1,8 @@
 package com.talkcs.backend.service;
 
-import com.talkcs.backend.model.EmailVerificationToken;
+import com.talkcs.backend.model.PendingRegistration;
 import com.talkcs.backend.model.User;
-import com.talkcs.backend.repository.EmailVerificationTokenRepository;
+import com.talkcs.backend.repository.PendingRegistrationRepository;
 import com.talkcs.backend.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +15,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,7 +29,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class EmailVerificationServiceTests {
 
-    @Mock private EmailVerificationTokenRepository tokenRepository;
+    @Mock private PendingRegistrationRepository pendingRepository;
     @Mock private UserRepository userRepository;
     @Mock private EmailService emailService;
     @Mock private PasswordEncoder passwordEncoder;
@@ -39,107 +40,136 @@ class EmailVerificationServiceTests {
         ReflectionTestUtils.setField(service, "baseUrl", "http://localhost:5173");
     }
 
-    private User unverified() {
-        return User.builder().id(1L).email("new@test.com").username("new").password("ENC").build();
+    private PendingRegistration pending(String token, LocalDateTime expiresAt) {
+        return PendingRegistration.builder().id(1L).token(token).username("newuser").email("new@test.com")
+            .passwordHash("ENC").createdAt(LocalDateTime.now()).expiresAt(expiresAt).build();
     }
 
     @Test
-    void newUsersStartUnverified() {
-        assertThat(unverified().isEmailVerified()).isFalse();
+    void startRegistration_storesPendingAndEmailsLink() {
+        when(pendingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.startRegistration("newuser", "new@test.com", "ENC");
+
+        ArgumentCaptor<PendingRegistration> saved = ArgumentCaptor.forClass(PendingRegistration.class);
+        verify(pendingRepository).save(saved.capture());
+        PendingRegistration p = saved.getValue();
+        assertThat(p.getUsername()).isEqualTo("newuser");
+        assertThat(p.getPasswordHash()).isEqualTo("ENC");
+        assertThat(p.getExpiresAt()).isAfter(LocalDateTime.now().plusHours(23));
+        verify(emailService).sendTransactionalEmailTo(eq("new@test.com"), anyString(),
+            contains("http://localhost:5173/verify-email?token=" + p.getToken()));
+        // no account yet
+        verifyNoInteractions(userRepository);
     }
 
     @Test
-    void sendVerification_replacesOldTokenAndEmailsLink() {
-        User user = unverified();
-
-        service.sendVerification(user);
-
-        verify(tokenRepository).deleteByUser(user);
-        ArgumentCaptor<EmailVerificationToken> saved = ArgumentCaptor.forClass(EmailVerificationToken.class);
-        verify(tokenRepository).save(saved.capture());
-        EmailVerificationToken token = saved.getValue();
-        assertThat(token.getUser()).isSameAs(user);
-        assertThat(token.getExpiresAt()).isAfter(LocalDateTime.now().plusHours(23));
-        // transactional: sent even when notification emails are turned off
-        verify(emailService).sendTransactionalEmail(eq(user), anyString(),
-            contains("http://localhost:5173/verify-email?token=" + token.getToken()));
-    }
-
-    @Test
-    void verify_marksUserVerifiedAndConsumesToken() {
-        User user = unverified();
-        EmailVerificationToken token = EmailVerificationToken.builder()
-            .token("abc").user(user).expiresAt(LocalDateTime.now().plusHours(1)).build();
-        when(tokenRepository.findByToken("abc")).thenReturn(Optional.of(token));
+    void verify_createsTheAccountAndClearsOtherAttempts() {
+        when(pendingRepository.findByToken("abc")).thenReturn(Optional.of(pending("abc", LocalDateTime.now().plusHours(1))));
         when(passwordEncoder.matches("Password1!", "ENC")).thenReturn(true);
 
         service.verify("abc", "Password1!");
 
-        assertThat(user.isEmailVerified()).isTrue();
-        verify(userRepository).save(user);
-        verify(tokenRepository).delete(token);
+        ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(user.capture());
+        assertThat(user.getValue().getUsername()).isEqualTo("newuser");
+        assertThat(user.getValue().getEmail()).isEqualTo("new@test.com");
+        assertThat(user.getValue().getPassword()).isEqualTo("ENC");
+        assertThat(user.getValue().getRole()).isEqualTo("STUDENT");
+        verify(pendingRepository).deleteByEmail("new@test.com");
+        verify(pendingRepository).deleteByUsername("newuser");
     }
 
     @Test
-    void verify_requiresTheAccountPassword() {
+    void verify_requiresThePasswordChosenAtRegistration() {
         // e.g. someone registered another person's address, and that person clicks the link
-        User user = unverified();
-        EmailVerificationToken token = EmailVerificationToken.builder()
-            .token("abc").user(user).expiresAt(LocalDateTime.now().plusHours(1)).build();
-        when(tokenRepository.findByToken("abc")).thenReturn(Optional.of(token));
+        when(pendingRepository.findByToken("abc")).thenReturn(Optional.of(pending("abc", LocalDateTime.now().plusHours(1))));
         when(passwordEncoder.matches("guess", "ENC")).thenReturn(false);
 
         assertThatThrownBy(() -> service.verify("abc", "guess")).hasMessage("Incorrect password");
         assertThatThrownBy(() -> service.verify("abc", null)).hasMessage("Incorrect password");
-        assertThat(user.isEmailVerified()).isFalse();
+        verify(userRepository, never()).saveAndFlush(any());
         // the link stays usable for the real owner
-        verify(tokenRepository, never()).delete(any());
-        verify(userRepository, never()).save(any());
+        verify(pendingRepository, never()).delete(any());
     }
 
     @Test
     void verify_rejectsUnknownOrUsedToken() {
-        when(tokenRepository.findByToken(anyString())).thenReturn(Optional.empty());
+        when(pendingRepository.findByToken(anyString())).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.verify("used", "Password1!"))
-            .hasMessage("Invalid or expired verification link");
-        verify(userRepository, never()).save(any());
+        assertThatThrownBy(() -> service.verify("used", "Password1!")).hasMessage("Invalid or expired verification link");
+        verifyNoInteractions(userRepository);
     }
 
     @Test
     void verify_rejectsExpiredToken() {
-        User user = unverified();
-        EmailVerificationToken token = EmailVerificationToken.builder()
-            .token("old").user(user).expiresAt(LocalDateTime.now().minusMinutes(1)).build();
-        when(tokenRepository.findByToken("old")).thenReturn(Optional.of(token));
+        PendingRegistration old = pending("old", LocalDateTime.now().minusMinutes(1));
+        when(pendingRepository.findByToken("old")).thenReturn(Optional.of(old));
 
-        assertThatThrownBy(() -> service.verify("old", "Password1!"))
-            .hasMessage("Invalid or expired verification link");
-        assertThat(user.isEmailVerified()).isFalse();
-        verify(tokenRepository).delete(token);
+        assertThatThrownBy(() -> service.verify("old", "Password1!")).hasMessage("Invalid or expired verification link");
+        verify(pendingRepository).delete(old);
+        verifyNoInteractions(userRepository);
     }
 
     @Test
-    void resend_sendsNewLinkOnlyToUnverifiedAccounts() {
-        User user = unverified();
-        when(userRepository.findByEmailNormalized("new@test.com")).thenReturn(Optional.of(user));
+    void verify_failsWhenTheUsernameWasTakenMeanwhile() {
+        PendingRegistration p = pending("abc", LocalDateTime.now().plusHours(1));
+        when(pendingRepository.findByToken("abc")).thenReturn(Optional.of(p));
+        when(passwordEncoder.matches("Password1!", "ENC")).thenReturn(true);
+        when(userRepository.existsByUsername("newuser")).thenReturn(true);
 
-        service.resendVerification("new@test.com");
-
-        verify(emailService).sendTransactionalEmail(eq(user), anyString(), anyString());
+        assertThatThrownBy(() -> service.verify("abc", "Password1!")).hasMessageContaining("Username already exists");
+        verify(userRepository, never()).saveAndFlush(any());
+        verify(pendingRepository).delete(p);
     }
 
     @Test
-    void resend_isSilentForVerifiedOrUnknownAccounts() {
-        User verified = User.builder().email("old@test.com").emailVerified(true).build();
-        when(userRepository.findByEmailNormalized("old@test.com")).thenReturn(Optional.of(verified));
-        when(userRepository.findByEmailNormalized("nobody@test.com")).thenReturn(Optional.empty());
+    void verify_failsWhenTheEmailWasRegisteredMeanwhile() {
+        PendingRegistration p = pending("abc", LocalDateTime.now().plusHours(1));
+        when(pendingRepository.findByToken("abc")).thenReturn(Optional.of(p));
+        when(passwordEncoder.matches("Password1!", "ENC")).thenReturn(true);
+        when(userRepository.existsByEmailIgnoreCase("new@test.com")).thenReturn(true);
 
-        service.resendVerification("old@test.com");
+        assertThatThrownBy(() -> service.verify("abc", "Password1!")).hasMessage("Email already exists");
+        verify(userRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void resend_givesTheLatestPendingRegistrationANewLink() {
+        PendingRegistration p = pending("first", LocalDateTime.now().plusHours(1));
+        when(pendingRepository.findFirstByEmailOrderByCreatedAtDesc("new@test.com")).thenReturn(Optional.of(p));
+        when(pendingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.resendVerification(" New@Test.com ");
+
+        assertThat(p.getToken()).isNotEqualTo("first");
+        verify(emailService).sendTransactionalEmailTo(eq("new@test.com"), anyString(), contains(p.getToken()));
+    }
+
+    @Test
+    void resend_isSilentWithoutPendingRegistration() {
+        when(pendingRepository.findFirstByEmailOrderByCreatedAtDesc("nobody@test.com")).thenReturn(Optional.empty());
+
         service.resendVerification("nobody@test.com");
         service.resendVerification("  ");
 
         verifyNoInteractions(emailService);
-        verify(tokenRepository, never()).save(any());
+    }
+
+    @Test
+    void isPending_matchesOnlyUnexpiredRegistrationWithThePassword() {
+        PendingRegistration live = pending("a", LocalDateTime.now().plusHours(1));
+        when(pendingRepository.findByEmail("new@test.com")).thenReturn(List.of(live));
+        when(passwordEncoder.matches("Password1!", "ENC")).thenReturn(true);
+        when(passwordEncoder.matches("wrong", "ENC")).thenReturn(false);
+
+        assertThat(service.isPending("New@test.com", "Password1!")).isTrue();
+        assertThat(service.isPending("new@test.com", "wrong")).isFalse();
+    }
+
+    @Test
+    void removeExpired_deletesOldPendingRegistrations() {
+        service.removeExpired();
+        verify(pendingRepository).deleteByExpiresAtBefore(any(LocalDateTime.class));
     }
 }

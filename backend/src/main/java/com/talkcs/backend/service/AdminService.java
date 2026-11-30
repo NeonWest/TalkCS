@@ -26,7 +26,6 @@ public class AdminService {
     private final CommentRepository commentRepository;
     private final ResourceRepository resourceRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
-    private final EmailVerificationTokenRepository emailVerificationTokenRepository;
 
     public AdminStatsResponse getStats() {
         LocalDateTime weekAgo = LocalDateTime.now().minusDays(7);
@@ -111,7 +110,6 @@ public class AdminService {
         ensureNotLastAdmin(user);
         // Outstanding reset tokens would let someone take over the anonymized account
         passwordResetTokenRepository.deleteByUser(user);
-        emailVerificationTokenRepository.deleteByUser(user);
         user.setUsername("deleted_user_" + userId);
         user.setEmail("deleted_" + userId + "@deleted.invalid");
         user.setPassword("");

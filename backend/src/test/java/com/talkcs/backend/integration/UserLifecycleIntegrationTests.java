@@ -4,7 +4,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.talkcs.backend.dto.AuthResponse;
 import com.talkcs.backend.dto.LoginRequest;
 import com.talkcs.backend.dto.RegisterRequest;
-import com.talkcs.backend.repository.EmailVerificationTokenRepository;
+import com.talkcs.backend.repository.PendingRegistrationRepository;
 import com.talkcs.backend.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +34,7 @@ class UserLifecycleIntegrationTests {
     private UserRepository userRepository;
 
     @Autowired
-    private EmailVerificationTokenRepository verificationTokenRepository;
+    private PendingRegistrationRepository pendingRepository;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -42,7 +42,7 @@ class UserLifecycleIntegrationTests {
     @BeforeEach
     @AfterEach
     void cleanUp() {
-        verificationTokenRepository.deleteAll();
+        pendingRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -59,7 +59,8 @@ class UserLifecycleIntegrationTests {
                 .content(objectMapper.writeValueAsString(reg)))
                 .andExpect(status().isOk());
 
-        assertThat(userRepository.existsByEmail("test@example.com")).isTrue();
+        // no account until the email is confirmed
+        assertThat(userRepository.existsByEmail("test@example.com")).isFalse();
 
         LoginRequest login = new LoginRequest();
         login.setEmail("test@example.com");
@@ -73,7 +74,7 @@ class UserLifecycleIntegrationTests {
                 .andExpect(status().isForbidden());
 
         // 3. Confirm with the token from the emailed link and the account password (single use)
-        String token0 = verificationTokenRepository.findAll().get(0).getToken();
+        String token0 = pendingRepository.findAll().get(0).getToken();
         mockMvc.perform(post("/api/auth/verify-email")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"" + token0 + "\",\"password\":\"WrongPass1!\"}"))
@@ -87,6 +88,7 @@ class UserLifecycleIntegrationTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(verifyJson))
                 .andExpect(status().isBadRequest());
+        assertThat(userRepository.existsByEmail("test@example.com")).isTrue();
 
         // 4. Login now succeeds
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")

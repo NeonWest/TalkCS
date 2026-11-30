@@ -1,29 +1,36 @@
 package com.talkcs.backend.service;
 
-import com.talkcs.backend.model.EmailVerificationToken;
+import com.talkcs.backend.model.PendingRegistration;
 import com.talkcs.backend.model.User;
-import com.talkcs.backend.repository.EmailVerificationTokenRepository;
+import com.talkcs.backend.repository.PendingRegistrationRepository;
 import com.talkcs.backend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.LocalDateTime;
+import java.util.Locale;
 import java.util.UUID;
 
-/** Confirms that a newly registered user owns their email address. */
+/**
+ * Registration with email confirmation. Registering stores a pending registration and emails a
+ * link; the user account is created only when the link is confirmed with the chosen password.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailVerificationService {
 
     static final int VALID_HOURS = 24;
+    static final String INVALID_LINK = "Invalid or expired verification link";
 
-    private final EmailVerificationTokenRepository tokenRepository;
+    private final PendingRegistrationRepository pendingRepository;
     private final UserRepository userRepository;
     private final EmailService emailService;
     private final PasswordEncoder passwordEncoder;
@@ -35,65 +42,110 @@ public class EmailVerificationService {
     @Value("${app.mail.log-links:false}")
     private boolean logLinks;
 
-    /** Replaces any earlier token of the user and emails a new confirmation link. */
+    /** Stores a pending registration and emails its confirmation link. */
     @Transactional
-    public void sendVerification(User user) {
-        tokenRepository.deleteByUser(user);
-        String token = UUID.randomUUID().toString();
-        tokenRepository.save(EmailVerificationToken.builder()
-                .token(token)
-                .user(user)
-                .expiresAt(LocalDateTime.now().plusHours(VALID_HOURS))
+    public void startRegistration(String username, String email, String passwordHash) {
+        LocalDateTime now = LocalDateTime.now();
+        PendingRegistration pending = pendingRepository.save(PendingRegistration.builder()
+                .token(UUID.randomUUID().toString())
+                .username(username)
+                .email(email)
+                .passwordHash(passwordHash)
+                .createdAt(now)
+                .expiresAt(now.plusHours(VALID_HOURS))
                 .build());
+        sendLink(pending);
+    }
 
-        String link = baseUrl + "/verify-email?token=" + token;
+    /**
+     * Sends a new link for the latest pending registration of this address, which replaces its
+     * earlier link. Silent when there is none, so the answer reveals nothing.
+     */
+    @Transactional
+    public void resendVerification(String email) {
+        if (email == null || email.isBlank()) return;
+        pendingRepository.findFirstByEmailOrderByCreatedAtDesc(normalize(email)).ifPresent(pending -> {
+            pending.setToken(UUID.randomUUID().toString());
+            pending.setExpiresAt(LocalDateTime.now().plusHours(VALID_HOURS));
+            sendLink(pendingRepository.save(pending));
+        });
+    }
+
+    /** True if the address has a pending registration with this password (used at login). */
+    public boolean isPending(String email, String password) {
+        if (email == null || password == null) return false;
+        LocalDateTime now = LocalDateTime.now();
+        return pendingRepository.findByEmail(normalize(email)).stream()
+                .anyMatch(p -> p.getExpiresAt().isAfter(now) && passwordEncoder.matches(password, p.getPasswordHash()));
+    }
+
+    /**
+     * Completes the registration: creates the user account. The link proves ownership of the
+     * mailbox; the password proves the same person chose the credentials, so a link opened by
+     * someone who did not register cannot create an account. A wrong password keeps the link valid.
+     */
+    @Transactional
+    public void verify(String token, String password) {
+        PendingRegistration pending = pendingRepository.findByToken(token == null ? "" : token)
+                .orElseThrow(() -> new RuntimeException(INVALID_LINK));
+        if (pending.getExpiresAt().isBefore(LocalDateTime.now())) {
+            pendingRepository.delete(pending);
+            throw new RuntimeException(INVALID_LINK);
+        }
+        if (password == null || !passwordEncoder.matches(password, pending.getPasswordHash())) {
+            throw new RuntimeException("Incorrect password");
+        }
+        // Someone may have completed a registration with the same email or name in the meantime
+        if (userRepository.existsByEmailIgnoreCase(pending.getEmail())) {
+            pendingRepository.delete(pending);
+            throw new RuntimeException("Email already exists");
+        }
+        if (userRepository.existsByUsername(pending.getUsername())) {
+            pendingRepository.delete(pending);
+            throw new RuntimeException("Username already exists. Please register again with another username.");
+        }
+        try {
+            userRepository.saveAndFlush(User.builder()
+                    .username(pending.getUsername())
+                    .email(pending.getEmail())
+                    .password(pending.getPasswordHash())
+                    .role("STUDENT")
+                    .createdAt(LocalDateTime.now())
+                    .build());
+        } catch (DataIntegrityViolationException e) {
+            throw new RuntimeException("Email or username already exists");
+        }
+        // Other attempts for the same address or name can no longer succeed
+        pendingRepository.deleteByEmail(pending.getEmail());
+        pendingRepository.deleteByUsername(pending.getUsername());
+    }
+
+    /** Removes expired pending registrations once an hour. */
+    @Scheduled(cron = "0 0 * * * *")
+    public void removeExpired() {
+        long removed = pendingRepository.deleteByExpiresAtBefore(LocalDateTime.now());
+        if (removed > 0) log.info("Removed {} expired pending registrations", removed);
+    }
+
+    private void sendLink(PendingRegistration pending) {
+        String link = baseUrl + "/verify-email?token=" + pending.getToken();
         if (logLinks) {
-            log.info("Email verification link for {}: {}", user.getEmail(), link);
+            log.info("Email verification link for {}: {}", pending.getEmail(), link);
         }
         String safeLink = HtmlUtils.htmlEscape(link);
         String body = "<div style='font-family:sans-serif;max-width:600px'>"
                 + "<h2 style='color:#ea580c'>TalkCS</h2>"
-                + "<p>Welcome to TalkCS! Click the link below to confirm your email address. "
-                + "It expires in " + VALID_HOURS + " hours.</p>"
+                + "<p>Welcome to TalkCS! Click the link below to confirm your email address and "
+                + "complete your registration. It expires in " + VALID_HOURS + " hours.</p>"
                 + "<p><a href='" + safeLink + "' style='color:#ea580c'>" + safeLink + "</a></p>"
                 + "<p>Confirming asks for the password you chose when registering.</p>"
-                + "<p>If you did not create a TalkCS account, ignore this email: the account cannot be "
-                + "used without confirmation. To use this address yourself, choose \"Forgot password\" "
-                + "on the sign-in page.</p>"
+                + "<p>If you did not register on TalkCS, ignore this email: no account is created "
+                + "without confirmation.</p>"
                 + "</div>";
-        emailService.sendTransactionalEmail(user, "Confirm your TalkCS email", body);
+        emailService.sendTransactionalEmailTo(pending.getEmail(), "Confirm your TalkCS email", body);
     }
 
-    /** Sends a new link if the address belongs to an unverified account; silent otherwise. */
-    @Transactional
-    public void resendVerification(String email) {
-        if (email == null || email.isBlank()) return;
-        userRepository.findByEmailNormalized(email)
-                .filter(user -> !user.isEmailVerified())
-                .ifPresent(this::sendVerification);
-    }
-
-    /**
-     * Marks the account as verified. The link proves ownership of the mailbox; the password
-     * proves that the same person chose the account's credentials, so someone who registered
-     * another person's address cannot have it confirmed by an unsuspecting click. The token
-     * can be used only once.
-     */
-    @Transactional
-    public void verify(String token, String password) {
-        EmailVerificationToken verification = tokenRepository.findByToken(token == null ? "" : token)
-                .orElseThrow(() -> new RuntimeException("Invalid or expired verification link"));
-        if (verification.getExpiresAt().isBefore(LocalDateTime.now())) {
-            tokenRepository.delete(verification);
-            throw new RuntimeException("Invalid or expired verification link");
-        }
-        User user = verification.getUser();
-        if (password == null || !passwordEncoder.matches(password, user.getPassword())) {
-            // The token stays valid, so the owner can retry with the right password
-            throw new RuntimeException("Incorrect password");
-        }
-        user.setEmailVerified(true);
-        userRepository.save(user);
-        tokenRepository.delete(verification);
+    private static String normalize(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

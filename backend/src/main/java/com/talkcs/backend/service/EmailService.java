@@ -35,7 +35,7 @@ public class EmailService {
     /** Optional notification email: skipped when the recipient turned email notifications off. */
     public void sendNotificationEmail(User recipient, String subject, String htmlBody) {
         if (!recipient.isEmailNotificationsEnabled()) return;
-        send(recipient, subject, htmlBody);
+        send(recipient.getEmail(), subject, htmlBody);
     }
 
     /**
@@ -43,20 +43,25 @@ public class EmailService {
      * notification preference, because the user explicitly asked for it.
      */
     public void sendTransactionalEmail(User recipient, String subject, String htmlBody) {
-        send(recipient, subject, htmlBody);
+        send(recipient.getEmail(), subject, htmlBody);
     }
 
-    private void send(User recipient, String subject, String htmlBody) {
+    /** Transactional email to an address that has no account yet (registration confirmation). */
+    public void sendTransactionalEmailTo(String address, String subject, String htmlBody) {
+        send(address, subject, htmlBody);
+    }
+
+    private void send(String address, String subject, String htmlBody) {
         CreateEmailOptions options = CreateEmailOptions.builder()
                 .from("TalkCS <" + from + ">")
-                .to(recipient.getEmail())
+                .to(address)
                 .subject(subject)
                 .html(htmlBody)
                 .build();
         try {
             resend.emails().send(options);
         } catch (Exception e) {
-            log.warn("Failed to send email to {}: {}", recipient.getEmail(), e.getMessage());
+            log.warn("Failed to send email to {}: {}", address, e.getMessage());
         }
     }
 

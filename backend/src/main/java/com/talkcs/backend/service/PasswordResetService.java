@@ -97,8 +97,6 @@ public class PasswordResetService {
         // Update user password
         User user = resetToken.getUser();
         user.setPassword(passwordEncoder.encode(newPassword));
-        // The reset link reached the mailbox, which proves the user owns the address
-        user.setEmailVerified(true);
         userRepository.save(user);
 
         // Mark token as used

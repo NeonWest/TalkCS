@@ -4,14 +4,14 @@ import axios from 'axios';
 import { verifyEmail } from '../api/auth';
 
 /**
- * Opened from the confirmation email. Asks for the account's password, so that only the
- * person who registered can confirm it, even if someone else clicks the link.
+ * Opened from the confirmation email; completes the registration. Asks for the password chosen
+ * when registering, so that only the person who registered can complete it.
  */
 export default function VerifyEmailPage() {
     const [searchParams] = useSearchParams();
     const token = searchParams.get('token') ?? '';
     const [password, setPassword] = useState('');
-    const [status, setStatus] = useState<'form' | 'done' | 'invalid'>(token ? 'form' : 'invalid');
+    const [status, setStatus] = useState<'form' | 'done' | 'taken' | 'invalid'>(token ? 'form' : 'invalid');
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
 
@@ -23,8 +23,13 @@ export default function VerifyEmailPage() {
             await verifyEmail(token, password);
             setStatus('done');
         } catch (err: unknown) {
-            if (axios.isAxiosError(err) && err.response?.data === 'Incorrect password') {
+            const message = axios.isAxiosError(err) && typeof err.response?.data === 'string' ? err.response.data : '';
+            if (message === 'Incorrect password') {
                 setError('Incorrect password.');
+            } else if (message.includes('already exists')) {
+                // Someone completed a registration with the same email or username first
+                setError(message);
+                setStatus('taken');
             } else {
                 setStatus('invalid');
             }
@@ -48,7 +53,7 @@ export default function VerifyEmailPage() {
                     {status === 'form' && (
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <p className="text-muted-foreground text-sm">
-                                Enter the password you chose when registering to confirm your email address.
+                                Enter the password you chose when registering to confirm your email address and complete your registration.
                             </p>
                             <div>
                                 <label htmlFor="verify-password" className="block text-sm font-medium text-foreground mb-1">Password</label>
@@ -70,9 +75,7 @@ export default function VerifyEmailPage() {
                                 {loading ? 'Confirming...' : 'Confirm email'}
                             </button>
                             <p className="text-muted-foreground text-xs text-center">
-                                Didn't create this account? You can ignore this page, or use{' '}
-                                <Link to="/forgot-password" className="text-primary hover:underline">Forgot password</Link>{' '}
-                                to take over your address.
+                                Didn't register on TalkCS? You can ignore this page: no account is created without confirmation.
                             </p>
                         </form>
                     )}
@@ -82,6 +85,12 @@ export default function VerifyEmailPage() {
                             <Link to="/login" className="inline-block bg-primary hover:bg-primary/90 text-white text-sm font-medium rounded px-4 py-2 transition">
                                 Sign in
                             </Link>
+                        </div>
+                    )}
+                    {status === 'taken' && (
+                        <div className="text-center space-y-3">
+                            <p className="text-destructive text-sm">{error}</p>
+                            <Link to="/register" className="text-primary hover:text-primary/80 hover:underline text-sm">Register again</Link>
                         </div>
                     )}
                     {status === 'invalid' && (
