@@ -14,6 +14,7 @@ import { Button } from '../components/ui/button';
 import { Bookmark, Pencil, Trash2, Reply, X, CheckCheck } from 'lucide-react';
 import { useTheme } from '../context/useTheme';
 import { linkMentions, safeMarkdownRehypePlugins } from '../lib/markdown';
+import CodeBlock from '../components/CodeBlock';
 
 // --- Recursive comment component ---
 function CommentItem({
@@ -238,7 +239,7 @@ function CommentItem({
                 ) : (
                     <>
                         <div className="text-sm text-foreground overflow-x-auto" data-color-mode={colorMode}>
-                            <MDEditor.Markdown source={linkMentions(comment.body)} rehypePlugins={safeMarkdownRehypePlugins} style={{ background: 'transparent', color: 'inherit' }} />
+                            <MDEditor.Markdown source={linkMentions(comment.body)} rehypePlugins={safeMarkdownRehypePlugins} components={{ pre: CodeBlock }} style={{ background: 'transparent', color: 'inherit' }} />
                         </div>
                         <Button
                             size="icon"
@@ -611,7 +612,7 @@ function PostPageContent({ id }: { id: string | undefined }) {
                             </div>
                             <div className="border-t border-border pt-3">
                                 <div className="text-base leading-relaxed text-foreground overflow-x-auto" data-color-mode={colorMode}>
-                                    <MDEditor.Markdown source={linkMentions(post.body)} rehypePlugins={safeMarkdownRehypePlugins} style={{ background: 'transparent', color: 'inherit' }} />
+                                    <MDEditor.Markdown source={linkMentions(post.body)} rehypePlugins={safeMarkdownRehypePlugins} components={{ pre: CodeBlock }} style={{ background: 'transparent', color: 'inherit' }} />
                                 </div>
                                 {post.tags && post.tags.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5 mt-4">
