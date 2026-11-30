@@ -248,7 +248,7 @@ export default function CategoryPage() {
     };
 
     return (
-        <div className="min-h-screen bg-background text-foreground">
+        <div className="bg-background text-foreground">
 
             <main className="max-w-5xl mx-auto px-4 py-6 flex flex-col lg:flex-row lg:gap-6">
                 <div className="flex-1 min-w-0">

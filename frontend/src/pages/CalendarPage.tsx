@@ -175,7 +175,7 @@ export default function CalendarPage() {
     };
 
     return (
-        <div className="min-h-screen bg-background text-foreground">
+        <div className="bg-background text-foreground">
             <main className="max-w-6xl mx-auto px-4 py-6">
                 <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
                     <h1 className="text-2xl sm:text-3xl font-bold text-primary">Community Calendar</h1>

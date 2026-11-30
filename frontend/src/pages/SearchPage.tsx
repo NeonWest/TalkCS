@@ -40,7 +40,7 @@ export default function SearchPage() {
     const totalResults = results.posts.length + results.categories.length + results.users.length;
 
     return (
-        <div className="min-h-screen bg-background text-foreground">
+        <div className="bg-background text-foreground">
 
             <main className="max-w-5xl mx-auto px-4 py-6 space-y-8">
                 <div>

@@ -108,7 +108,7 @@ export default function GlobalPostComposer({ isOpen, onClose, initialCategoryId 
         <div className="fixed inset-0 z-[200] flex items-center justify-center p-4">
             <div className="absolute inset-0 bg-black/80 backdrop-blur-md animate-in fade-in duration-300" onClick={onClose} />
             
-            <div className="relative w-full max-w-4xl bg-card border border-border shadow-2xl rounded-3xl sm:rounded-[2.5rem] overflow-hidden flex flex-col max-h-[95vh] sm:max-h-[90vh] animate-in zoom-in-95 duration-300">
+            <div className="relative w-full max-w-4xl bg-card border border-border shadow-2xl rounded-3xl sm:rounded-[2.5rem] overflow-hidden flex flex-col max-h-[95dvh] sm:max-h-[90dvh] animate-in zoom-in-95 duration-300">
                 {/* Header */}
                 <div className="px-5 sm:px-8 py-4 sm:py-6 border-b border-border flex items-center justify-between bg-accent/10">
                     <div className="flex items-center gap-3">

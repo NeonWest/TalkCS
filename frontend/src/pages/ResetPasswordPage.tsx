@@ -32,7 +32,7 @@ export default function ResetPasswordPage() {
 
     if (!token) {
         return (
-            <div className="min-h-screen bg-background flex items-center justify-center p-4">
+            <div className="min-h-dvh bg-background flex items-center justify-center p-4">
                 <div className="text-center">
                     <p className="text-muted-foreground text-sm mb-3">Invalid reset link.</p>
                     <Link to="/forgot-password" className="text-primary hover:text-primary/80 text-sm hover:underline">Request a new one</Link>
@@ -42,7 +42,7 @@ export default function ResetPasswordPage() {
     }
 
     return (
-        <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <div className="min-h-dvh bg-background flex items-center justify-center p-4">
             <div className="w-full max-w-md">
                 <div className="text-center mb-8">
                     <h1 className="text-5xl font-bold text-primary tracking-wider inline-flex items-center gap-3">

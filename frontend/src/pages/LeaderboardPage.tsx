@@ -15,7 +15,7 @@ export default function LeaderboardPage() {
     }, []);
 
     return (
-        <div className="min-h-screen bg-background text-foreground">
+        <div className="bg-background text-foreground">
 
             <main className="max-w-4xl mx-auto px-4 py-6">
                 <h1 className="text-2xl font-bold text-foreground mb-5">Leaderboard</h1>

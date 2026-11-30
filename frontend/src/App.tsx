@@ -46,7 +46,7 @@ function AppContent() {
   const isAuthPage = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'].includes(location.pathname);
   
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-dvh bg-background">
       {!isAuthPage && <Navbar />}
       <div className={!isAuthPage ? "pt-20" : ""}>
         <Routes>

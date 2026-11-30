@@ -145,7 +145,7 @@ export default function AdminPage() {
     ];
 
     return (
-        <div className="min-h-screen bg-background text-foreground">
+        <div className="bg-background text-foreground">
 
             <main className="max-w-6xl mx-auto px-4 py-6">
                 <h1 className="text-2xl font-bold text-foreground mb-6">Admin Panel</h1>

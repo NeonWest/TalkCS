@@ -77,7 +77,7 @@ export default function ProfilePage() {
     }, [username, isOwnProfile]);
 
     return (
-        <div className="min-h-screen bg-background text-foreground">
+        <div className="bg-background text-foreground">
 
             <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
                 {loading ? (
