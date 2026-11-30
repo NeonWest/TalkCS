@@ -12,6 +12,6 @@ import java.util.List;
 public interface ResourceRepository extends JpaRepository<Resource, Long> {
     List<Resource> findByCategoryId(Long categoryId);
 
-    @Query("SELECT r FROM Resource r JOIN FETCH r.category WHERE r.createdAt >= :since ORDER BY (SELECT COUNT(v) FROM Vote v WHERE v.resource = r AND v.value = 1) DESC, r.createdAt DESC")
+    @Query("SELECT r FROM Resource r JOIN FETCH r.category WHERE r.createdAt >= :since AND r.category.archived = false ORDER BY (SELECT COUNT(v) FROM Vote v WHERE v.resource = r AND v.value = 1) DESC, r.createdAt DESC")
     List<Resource> findTopResources(@Param("since") LocalDateTime since, Pageable pageable);
 }

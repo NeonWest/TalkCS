@@ -83,6 +83,8 @@ public class UserService {
         return getUserProfile(user.getUsername());
     }
 
+    // Transactional: if saving the user fails, the new stored file is rolled back with it
+    @Transactional
     public String uploadAvatar(MultipartFile file) throws IOException {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userrepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
@@ -95,7 +97,9 @@ public class UserService {
         }
         Long previous = user.getAvatarFileId();
         user.setAvatarFileId(storedFileRepository.save(StoredFile.of(bytes, type)).getId());
-        user.setAvatarUrl(file.getOriginalFilename() != null ? file.getOriginalFilename() : "avatar");
+        String name = file.getOriginalFilename() != null ? file.getOriginalFilename() : "avatar";
+        // Only records the original name (255-character column); a long name shouldn't reject the image
+        user.setAvatarUrl(name.length() > 255 ? name.substring(0, 255) : name);
         userrepository.save(user);
         if (previous != null) storedFileRepository.deleteById(previous);
         return "/api/users/" + user.getUsername() + "/avatar";

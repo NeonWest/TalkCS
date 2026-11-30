@@ -90,6 +90,18 @@ class StoredFilesIntegrationTests {
     }
 
     @Test
+    void avatar_withAVeryLongFileName_isStillAccepted() throws Exception {
+        User u = user("longname");
+        SecurityTestSupport.setAuth(u.getEmail());
+
+        userService.uploadAvatar(new MockMultipartFile("file", "x".repeat(300) + ".png", "image/png",
+            new byte[]{(byte) 0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A, 1}));
+        em.flush();
+
+        assertThat(userRepository.findById(u.getId()).orElseThrow().getAvatarUrl()).hasSize(255);
+    }
+
+    @Test
     void userWithoutAvatar_hasNone() {
         user("plain");
         assertThat(userService.getAvatar("plain")).isNull();

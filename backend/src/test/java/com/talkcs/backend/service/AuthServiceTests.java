@@ -67,6 +67,16 @@ class AuthServiceTests {
     }
 
     @Test
+    void register_refusesNamesThatAreFixedUserPaths() {
+        for (String name : new String[]{"search", "Leaderboard", "ME"}) {
+            RegisterRequest req = registerReq();
+            req.setUsername(name);
+            assertThatThrownBy(() -> authService.register(req)).hasMessage("This username is reserved");
+        }
+        verifyNoInteractions(emailVerificationService);
+    }
+
+    @Test
     void register_normalizesEmailToLowercase() {
         RegisterRequest req = registerReq();
         req.setEmail("  New@Test.COM ");

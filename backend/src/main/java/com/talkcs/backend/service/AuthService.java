@@ -17,6 +17,9 @@ public class AuthService {
 
     static final String DELETED_USER_PREFIX = "deleted_user_";
 
+    /** Fixed paths under /api/users/ that a profile with this name could never reach. */
+    static final java.util.Set<String> RESERVED_USERNAMES = java.util.Set.of("me", "search", "leaderboard");
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
@@ -28,7 +31,8 @@ public class AuthService {
      */
     public String register(RegisterRequest request){
         // AdminService.deleteUser renames deleted accounts to deleted_user_<id>
-        if (request.getUsername().toLowerCase(Locale.ROOT).startsWith(DELETED_USER_PREFIX)) {
+        String lowerName = request.getUsername().toLowerCase(Locale.ROOT);
+        if (lowerName.startsWith(DELETED_USER_PREFIX) || RESERVED_USERNAMES.contains(lowerName)) {
             throw new RuntimeException("This username is reserved");
         }
         String email = normalizeEmail(request.getEmail());
