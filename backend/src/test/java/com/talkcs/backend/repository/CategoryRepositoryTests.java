@@ -29,6 +29,17 @@ class CategoryRepositoryTests {
     }
 
     @Test
+    void searchVisible_matchesNameOrDescription_skipsArchived_sortedByName() {
+        categoryRepository.save(Category.builder().name("Zeta").description("all about java").archived(false).build());
+        categoryRepository.save(Category.builder().name("Java").description("d").archived(false).build());
+        categoryRepository.save(Category.builder().name("Java archive").description("d").archived(true).build());
+        categoryRepository.save(Category.builder().name("Python").description("d").archived(false).build());
+
+        assertThat(categoryRepository.searchVisible("%java%", org.springframework.data.domain.PageRequest.of(0, 20)))
+            .extracting(Category::getName).containsExactly("Java", "Zeta");
+    }
+
+    @Test
     void existsByName_returnsTrueForMatching() {
         categoryRepository.save(Category.builder().name("Java").build());
         assertThat(categoryRepository.existsByName("Java")).isTrue();
@@ -36,9 +47,9 @@ class CategoryRepositoryTests {
     }
 
     @Test
-    void findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase_matches() {
+    void searchVisible_matchesNameOrDescription() {
         categoryRepository.save(Category.builder().name("Java Devs").description("for java users").build());
-        var matches = categoryRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase("java", "x");
+        var matches = categoryRepository.searchVisible("%java%", org.springframework.data.domain.PageRequest.of(0, 20));
         assertThat(matches).hasSize(1);
     }
 }

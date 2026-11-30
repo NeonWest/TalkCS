@@ -12,7 +12,16 @@ public interface PostRepository extends JpaRepository<Post,Long> {
     Page<Post> findByCategoryArchivedFalse(Pageable pageable);
     long countByAuthorId(Long authorId);
     List<Post> findByAuthorId(Long authorId);
-    List<Post> findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase(String title, String body);
+
+    /**
+     * Search: newest posts outside archived categories whose title or body contains
+     * {@code pattern}, a LIKE pattern escaped with '!' (see SearchService.likePattern).
+     */
+    @org.springframework.data.jpa.repository.Query(
+        "SELECT p FROM Post p WHERE p.category.archived = false AND ("
+        + "LOWER(p.title) LIKE :pattern ESCAPE '!' OR LOWER(p.body) LIKE :pattern ESCAPE '!') "
+        + "ORDER BY p.createdAt DESC")
+    List<Post> searchVisible(@org.springframework.data.repository.query.Param("pattern") String pattern, Pageable pageable);
     List<Post> findByCategoryId(Long categoryId);
 
     long countByCreatedAtAfter(java.time.LocalDateTime date);

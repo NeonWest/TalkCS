@@ -14,7 +14,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import java.util.List;
-import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -40,9 +39,9 @@ class SearchServiceTests {
         Category c = Category.builder().id(1L).name("Java").build();
         Post p = Post.builder().id(1L).title("Java tips").body("good").author(u).category(c).build();
 
-        when(postRepository.findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase("java", "java"))
+        when(postRepository.searchVisible(eq("%java%"), any(Pageable.class)))
             .thenReturn(List.of(p));
-        when(categoryRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase("java", "java"))
+        when(categoryRepository.searchVisible(eq("%java%"), any(Pageable.class)))
             .thenReturn(List.of(c));
         when(userRepository.findByUsernameContainingIgnoreCase(eq("java"), any(Pageable.class)))
             .thenReturn(new PageImpl<>(List.of(u)));
@@ -59,8 +58,8 @@ class SearchServiceTests {
 
     @Test
     void search_returnsEmptyResults() {
-        when(postRepository.findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase(any(), any())).thenReturn(List.of());
-        when(categoryRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase(any(), any())).thenReturn(List.of());
+        when(postRepository.searchVisible(any(), any(Pageable.class))).thenReturn(List.of());
+        when(categoryRepository.searchVisible(any(), any(Pageable.class))).thenReturn(List.of());
         when(userRepository.findByUsernameContainingIgnoreCase(any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
 
         SearchResponse r = searchService.search("nothing");
@@ -82,37 +81,33 @@ class SearchServiceTests {
 
     @Test
     void search_trimsQuery() {
-        when(postRepository.findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase("go", "go")).thenReturn(List.of());
-        when(categoryRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase("go", "go")).thenReturn(List.of());
+        when(postRepository.searchVisible(eq("%go%"), any(Pageable.class))).thenReturn(List.of());
+        when(categoryRepository.searchVisible(eq("%go%"), any(Pageable.class))).thenReturn(List.of());
         when(userRepository.findByUsernameContainingIgnoreCase(eq("go"), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
 
         searchService.search("  go  ");
 
-        verify(postRepository).findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase("go", "go");
+        verify(postRepository).searchVisible(eq("%go%"), any(Pageable.class));
     }
 
     @Test
-    void search_capsEachResultList() {
-        User author = User.builder().id(1L).username("alice").build();
-        List<Post> manyPosts = LongStream.rangeClosed(1, 50)
-            .mapToObj(i -> Post.builder().id(i).title("java " + i).body("b").author(author).build())
-            .toList();
-        List<Category> manyCategories = LongStream.rangeClosed(1, 50)
-            .mapToObj(i -> Category.builder().id(i).name("java " + i).build())
-            .toList();
-        when(postRepository.findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase(any(), any())).thenReturn(manyPosts);
-        when(categoryRepository.findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase(any(), any())).thenReturn(manyCategories);
+    void search_asksTheDatabaseForAtMostMaxResultsOfEachKind() {
+        when(postRepository.searchVisible(any(), any(Pageable.class))).thenReturn(List.of());
+        when(categoryRepository.searchVisible(any(), any(Pageable.class))).thenReturn(List.of());
         when(userRepository.findByUsernameContainingIgnoreCase(any(), any(Pageable.class))).thenReturn(new PageImpl<>(List.of()));
-        when(commentRepository.countByPostId(anyLong())).thenReturn(0);
-        when(voteRepository.countByPostIdAndValue(anyLong(), anyInt())).thenReturn(0);
 
-        SearchResponse r = searchService.search("java");
+        searchService.search("java");
 
-        assertThat(r.getPosts()).hasSize(SearchService.MAX_RESULTS);
-        assertThat(r.getCategories()).hasSize(SearchService.MAX_RESULTS);
-        // per-row count queries are bounded too
-        verify(commentRepository, times(SearchService.MAX_RESULTS)).countByPostId(anyLong());
-        verify(userRepository).findByUsernameContainingIgnoreCase(eq("java"),
-            argThat((Pageable p) -> p.getPageSize() == SearchService.MAX_RESULTS && p.getPageNumber() == 0));
+        org.mockito.ArgumentMatcher<Pageable> firstPage =
+            p -> p.getPageSize() == SearchService.MAX_RESULTS && p.getPageNumber() == 0;
+        verify(postRepository).searchVisible(eq("%java%"), argThat(firstPage));
+        verify(categoryRepository).searchVisible(eq("%java%"), argThat(firstPage));
+        verify(userRepository).findByUsernameContainingIgnoreCase(eq("java"), argThat(firstPage));
+    }
+
+    @Test
+    void likePattern_lowercasesAndEscapesWildcards() {
+        assertThat(SearchService.likePattern("Java")).isEqualTo("%java%");
+        assertThat(SearchService.likePattern("50%_off!")).isEqualTo("%50!%!_off!!%");
     }
 }

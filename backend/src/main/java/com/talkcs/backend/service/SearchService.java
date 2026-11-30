@@ -38,11 +38,13 @@ public class SearchService {
                 .build();
         }
 
-        // limit() before map() also bounds the per-row count queries
+        String pattern = likePattern(keyword);
+        PageRequest firstPage = PageRequest.of(0, MAX_RESULTS);
+
+        // The database filters, sorts and limits, so at most MAX_RESULTS rows are loaded
         List<PostResponse> posts = postRepository
-            .findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase(keyword, keyword)
+            .searchVisible(pattern, firstPage)
             .stream()
-            .limit(MAX_RESULTS)
             .map(post -> PostResponse.builder()
                 .id(post.getId())
                 .title(post.getTitle())
@@ -57,9 +59,8 @@ public class SearchService {
             .toList();
 
         List<CategoryResponse> categories = categoryRepository
-            .findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase(keyword, keyword)
+            .searchVisible(pattern, firstPage)
             .stream()
-            .limit(MAX_RESULTS)
             .map(c -> CategoryResponse.builder()
                 .id(c.getId())
                 .name(c.getName())
@@ -69,7 +70,7 @@ public class SearchService {
             .toList();
 
         List<UserResponse> users = userRepository
-            .findByUsernameContainingIgnoreCase(keyword, PageRequest.of(0, MAX_RESULTS))
+            .findByUsernameContainingIgnoreCase(keyword, firstPage)
             .stream()
             .map(u -> UserResponse.builder()
                 .id(u.getId())
@@ -87,5 +88,14 @@ public class SearchService {
             .categories(categories)
             .users(users)
             .build();
+    }
+
+    /** "50%_off" -> "%50!%!_off%": a lowercase LIKE pattern in which % and _ match literally. */
+    static String likePattern(String keyword) {
+        String escaped = keyword.toLowerCase(java.util.Locale.ROOT)
+            .replace("!", "!!")
+            .replace("%", "!%")
+            .replace("_", "!_");
+        return "%" + escaped + "%";
     }
 }

@@ -64,6 +64,38 @@ class PostRepositoryTests {
         categoryRepository.save(category);
     }
 
+    private Post savePost(String title, String body, Category c, java.time.LocalDateTime createdAt) {
+        return postRepository.save(Post.builder().title(title).body(body).author(author).category(c)
+                .status(com.talkcs.backend.model.PostStatus.OPEN).createdAt(createdAt).build());
+    }
+
+    @Test
+    void searchVisible_matchesTitleOrBodyIgnoringCase_newestFirst_andSkipsArchivedCategories() {
+        Category archived = categoryRepository.save(Category.builder().name("Old").description("d").archived(true).build());
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        savePost("Java streams", "x", category, now.minusDays(2));
+        savePost("Other", "about JAVA", category, now.minusDays(1));
+        savePost("Java archived", "x", archived, now);
+        savePost("Python", "x", category, now);
+
+        List<Post> found = postRepository.searchVisible("%java%", org.springframework.data.domain.PageRequest.of(0, 20));
+
+        assertThat(found).extracting(Post::getTitle).containsExactly("Other", "Java streams");
+    }
+
+    @Test
+    void searchVisible_treatsEscapedWildcardsLiterally_andHonoursTheLimit() {
+        java.time.LocalDateTime now = java.time.LocalDateTime.now();
+        savePost("50% off", "x", category, now);
+        savePost("500 offers", "x", category, now.minusMinutes(1));
+        for (int i = 0; i < 5; i++) savePost("topic " + i, "x", category, now.minusHours(i + 1));
+
+        assertThat(postRepository.searchVisible("%50!% off%", org.springframework.data.domain.PageRequest.of(0, 20)))
+                .extracting(Post::getTitle).containsExactly("50% off");
+        assertThat(postRepository.searchVisible("%topic%", org.springframework.data.domain.PageRequest.of(0, 3)))
+                .hasSize(3);
+    }
+
     @Test
     void findByCategoryId_ShouldReturnPosts() {
         // Given
@@ -106,7 +138,7 @@ class PostRepositoryTests {
                 .build());
 
         // When
-        List<Post> results = postRepository.findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase("java", "java");
+        List<Post> results = postRepository.searchVisible("%java%", PageRequest.of(0, 20));
 
         // Then
         assertThat(results).hasSize(1);
