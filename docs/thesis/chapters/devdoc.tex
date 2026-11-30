@@ -191,7 +191,8 @@ Spring applications. Each layer only depends on the layer directly below it:
 The controllers handle only the REST API under \code{/api} and the WebSocket endpoint
 under \code{/ws}. The pages of the single-page application are not produced by
 controllers: the compiled frontend is packaged into the backend's JAR file, and
-Spring's static resource handling delivers its JavaScript, CSS and image files. Every
+Spring's static resource handling, configured in \code{SpaConfig}, delivers its
+JavaScript, CSS and image files. Every
 other path is answered with the frontend's \code{index.html}, after which React Router
 renders the requested page in the browser (Section~\ref{sec:prod-build}).
 
@@ -302,7 +303,8 @@ the source layout in more detail.
 backend/src/main/java/com/talkcs/backend/
   BackendApplication.java   entry point, enables scheduling
   config/                   SecurityConfig, WebSocketConfig,
-                            GlobalExceptionHandler, BadgeInitializer
+                            GlobalExceptionHandler, BadgeInitializer,
+                            SpaConfig
   controller/               14 REST controllers
   dto/                      request and response objects
   model/                    19 JPA entities and 2 enums
@@ -549,7 +551,7 @@ Tables~\ref{tab:api1} and~\ref{tab:api2} list the endpoints.
   GET & \url{/chat/conversations/{id}/messages} & Messages; marks them read \\
   GET & \url{/chat/unread-count} & Number of unread messages \\
   \multicolumn{3}{@{}l}{\textit{Calendar}} \\
-  GET & \url{/calendar?year=\&month=\&categoryId=} & Visible events of a month \\
+  GET & \url{/calendar?year=\&month=\&categoryId=} & Visible events (of one month if given) \\
   GET & \url{/calendar/upcoming?categoryId=\&limit=} & Next public events \\
   POST & \url{/calendar} & Create an event (public for Professor/Admin) \\
   PUT, DELETE & \url{/calendar/{id}} & Edit / delete (creator, Professor, Admin) \\
@@ -928,7 +930,8 @@ conversation and per user a simple query.
 Messages are sent over STOMP to \code{/app/chat.send}. The \code{ChatService} checks that
 the sender is a participant of the conversation, persists the message, updates the time
 of the last message, and publishes the message to the private topics of both
-participants, so that the sender's other open tabs are updated as well.
+participants, so that the sender's other open tabs are updated as well. Only the two
+participants can read the messages of a conversation; opening it marks them as read.
 
 \subsection{Notifications and E-mails}
 
@@ -947,9 +950,9 @@ send an e-mail are logged but never interrupt the operation that triggered them.
 
 \subsection{Calendar Visibility and Proposals}
 
-Each event has a \code{publicEvent} flag. When the events of a month are requested, the
-service returns the public events of that month together with the private events
-created by the requesting user, optionally filtered by category, sorted by start date.
+Each event has a \code{publicEvent} flag. When events are requested, either all of them
+or those of one month, the service returns the public events together with the private
+events created by the requesting user, optionally filtered by category, sorted by start date.
 Events created directly by professors and administrators are public; events created by
 students are private. A student who wants to publish an event submits a
 \code{CalendarEventProposal} with status \code{PENDING}. Approving it creates a new

@@ -34,12 +34,14 @@
 
   % ---------------- cross-cutting packages (right column) ----------------
   \node[side, rectangle split part fill={tcpurple, white}] (dto) at (10.35,0)
-    {\textbf{dto}\hfill\textcolor{tcgray}{26 classes}
+    {\textbf{dto}\hfill\textcolor{tcgray}{29 classes}
     \nodepart{two}\textit{\ldots Request:} CalendarEvent, Category, ChatSend, Comment,
-    Login, Post, Register, ResetPassword, UpdateProfile, Vote\\[2pt]
+    Login, Post, Register, ResetPassword, SiteConfig, UpdateProfile, Vote\\[2pt]
     \textit{\ldots Response:} AdminStats, Auth, Badge, CalendarEvent,
     CalendarEventProposal, Category, ChatConversation, ChatMessage, Comment,
-    Notification, Post, Resource, Search, SimilarPost, User, UserAdmin};
+    Notification, Post, Resource, Search, SimilarPost, SiteConfig, User,
+    UserAdmin\\[2pt]
+    \textit{other:} ResourceDownload};
   \path let \p1=(dto.south), \p2=(repo.north) in
     node[side] (sec) at (10.35,{min(\y1-0.6cm,\y2)})
     {\textbf{security}
@@ -48,7 +50,7 @@
     node[side] (cfg) at (10.35,{min(\y1-0.6cm,\y2)})
     {\textbf{config}
     \nodepart{two}BadgeInitializer, GlobalExceptionHandler, SecurityConfig,
-    WebSocketConfig};
+    SpaConfig, WebSocketConfig};
 
   % ---------------- dependencies (model is used by every package; not drawn) ----
   \draw[dep] (ctrl.south) -- (svc.north);

@@ -20,13 +20,13 @@ complete stack. Table~\ref{tab:test-levels} gives an overview.
     \toprule
     \textbf{Level} & \textbf{Tools and scope} & \textbf{Classes / files} & \textbf{Tests} \\
     \midrule
-    Backend service unit tests & JUnit 5, Mockito; services with mocked repositories & 20 & 118 \\
-    Backend controller tests & \code{@WebMvcTest}, MockMvc; HTTP layer with mocked services & 14 & 57 \\
+    Backend unit tests & JUnit 5, Mockito; services and other classes with mocked dependencies & 24 & 144 \\
+    Backend controller tests & \code{@WebMvcTest}, MockMvc; HTTP layer with mocked services & 14 & 71 \\
     Backend repository tests & \code{@DataJpaTest}, H2; JPA queries & 8 & 25 \\
-    Backend integration tests & \code{@SpringBootTest}; full application context & 3 & 5 \\
+    Backend integration tests & \code{@SpringBootTest}; full application context & 4 & 12 \\
     \midrule
-    Frontend API client tests & Vitest; Axios mocked & 14 & 60 \\
-    Frontend page, hook and component tests & Vitest, React Testing Library, jsdom & 13 & 40 \\
+    Frontend API client tests & Vitest; Axios mocked & 15 & 65 \\
+    Frontend page, hook and component tests & Vitest, React Testing Library, jsdom & 14 & 42 \\
     \bottomrule
   \end{tabularx}
   \caption{Overview of the automated test suites}
@@ -81,8 +81,8 @@ expected behaviour and the error cases. The most important tested rules are:
   \item[MentionService] mentions are extracted, de-duplicated and restricted to existing
     users.
   \item[ChatService] conversation participants are stored in normalized order and
-    reused; messages are persisted and broadcast to both participants; non-members cannot
-    send messages.
+    reused; messages are persisted and broadcast to both participants; non-members can
+    neither send nor read messages.
   \item[CalendarService] events of administrators are public and those of students
     private; proposals are created as pending; approval creates a public event; rejection
     stores the note; non-owners cannot edit events.
@@ -92,6 +92,13 @@ expected behaviour and the error cases. The most important tested rules are:
 
 A typical service test checks, for example, that withdrawing a vote restores the
 author's reputation.
+
+Besides the services, unit tests cover the \code{WebSocketAuthInterceptor} (a STOMP
+\code{CONNECT} frame with a valid JWT sets the user, and a private
+\code{/topic/user/\{id\}} destination accepts only that user's subscription), the
+\code{BadgeInitializer} (the milestone badges are inserted on the first start only), the
+\code{ChatConversation} entity, and the mapping of calendar events and proposals to their
+response objects.
 
 \subsection{Backend Controller Tests}
 
@@ -122,7 +129,7 @@ tags query orders tags by the number of posts using them.
 
 \subsection{Backend Integration Tests}
 
-Three test classes start the complete Spring application context with
+Four test classes start the complete Spring application context with
 \code{@SpringBootTest}. The first one simply checks that the application context loads, which catches configuration
 errors such as missing beans or invalid properties. The second one,
 \code{UserLifecycleIntegrationTests}, exercises the whole security chain through real HTTP
@@ -132,11 +139,14 @@ token, expecting a successful response. This test passes through the real
 \code{JwtAuthFilter}, \code{UserLoader}, services and repositories. The third one,
 \code{CorsIntegrationTests}, sends CORS preflight requests and checks that the configured
 frontend URL and the local development server are allowed, while any other origin is
-rejected.
+rejected. The fourth one, \code{SpaIntegrationTests}, checks that the backend serves the
+compiled frontend: existing files such as JavaScript bundles are returned as they are,
+client-side routes such as \code{/post/5} are answered with \code{index.html}, and
+unknown paths under \code{/api} never return the frontend.
 
 \subsection{Backend Test Results and Coverage}
 
-All 205 backend tests in 45 test classes pass. The complete suite runs in about ten
+All 252 backend tests in 50 test classes pass. The complete suite runs in about nine
 seconds. Code coverage is measured with JaCoCo, which is configured in Gradle to produce
 an HTML report after every test run (\code{backend/\allowbreak build/\allowbreak reports/\allowbreak jacoco/\allowbreak test/\allowbreak html}).
 Table~\ref{tab:coverage} summarizes the coverage per package.
@@ -148,25 +158,38 @@ Table~\ref{tab:coverage} summarizes the coverage per package.
     \toprule
     \textbf{Package} & \textbf{Instruction coverage} & \textbf{Branch coverage} \\
     \midrule
-    \code{config} & 95\% & 50\% \\
-    \code{model} & 90\% & 0\% \\
-    \code{dto} & 78\% & 50\% \\
-    \code{service} & 70\% & 63\% \\
-    \code{controller} & 52\% & 0\% \\
-    \code{security} & 45\% & 13\% \\
+    \code{config} & 100\% \quad (469 / 469) & 75\% \quad (12 / 16) \\
+    \code{model} & 100\% \quad (130 / 130) & 100\% \quad (2 / 2) \\
+    \code{dto} & 92\% \quad (117 / 126) & 100\% \quad (8 / 8) \\
+    \code{service} & 74\% \quad (4\,787 / 6\,456) & 65\% \quad (230 / 353) \\
+    \code{controller} & 69\% \quad (511 / 736) & 92\% \quad (13 / 14) \\
+    \code{security} & 94\% \quad (294 / 310) & 76\% \quad (23 / 30) \\
     \midrule
-    \textbf{Total} & \textbf{69\%} & \textbf{57\%} \\
+    \textbf{Total} & \textbf{76\%} \quad (6\,311 / 8\,235) & \textbf{68\%} \quad (288 / 423) \\
     \bottomrule
   \end{tabular}
-  \caption{Backend code coverage measured with JaCoCo}
+  \caption{Backend code coverage measured with JaCoCo (covered / total in parentheses;
+    the total also includes the application class)}
   \label{tab:coverage}
 \end{table}
 
-The business logic in the \code{service} package, which contains most of the decisions
-of the application, is the most thoroughly tested part. The lower coverage of the
-\code{security} package is explained by the fact that the controller tests deliberately
-disable the security filters to test the web layer in isolation; the authentication
-filter is exercised by the integration test instead.
+Instruction coverage is the share of the compiled bytecode instructions that the tests
+executed. Branch coverage counts only decisions, such as \code{if} statements and
+conditional expressions: every decision has two outcomes, and an outcome is covered when
+at least one test has taken it. The two numbers can therefore differ considerably,
+especially in packages that contain only a few decisions, where a single untested outcome
+changes the percentage by a large step. The \code{config} package, for example, executes
+all of its instructions, but four of its sixteen branch outcomes, all in the path checks
+of the frontend fallback (\code{SpaConfig}), are not taken, which gives 75\%. The
+\code{controller} package has only 14 branch outcomes, of which a single one is untested;
+its instruction coverage is lower because the controller tests do not call every
+endpoint.
+
+The \code{service} package contains most of the decisions of the application (353 branch
+outcomes) and the largest number of tests; its remaining gaps are spread over the larger
+services, most of all \code{PostService}. In the \code{security} package, the untested
+branch outcomes are in the WebSocket interceptor (5 of 24) and the JWT filter (2 of 6),
+which is also exercised by the integration tests through the real filter chain.
 
 \screenshot{backend-tests}{Gradle test report of the backend test suite}{fig:backend-tests}{0.85}
 
@@ -184,6 +207,9 @@ function calls the correct HTTP method and URL, encodes the query parameters cor
 (for example, that \code{getPosts} omits \code{categoryId} when it is not given), sends
 the expected request body, and returns the data of the response. These tests guard the
 contract between the frontend and the REST API described in Section~\ref{sec:architecture}.
+The test of the shared instance itself checks that it uses relative URLs, attaches the
+stored token to every request, and opens the WebSocket connection on the relative
+\code{/ws} endpoint.
 
 \subsubsection*{Page, Hook and Component Tests}
 
@@ -209,6 +235,7 @@ Table~\ref{tab:fe-tests} lists the covered components.
     \code{useAuth} & Default state; login stores the token; logout clears the storage \\
     \code{usePostUpdates} & No connection without category or token; subscribes on connect; dispatches created, updated and deleted events; deactivates on unmount \\
     \code{useCommentUpdates} & No connection without post or token; refreshes when a frame arrives; deactivates on unmount \\
+    \code{ThemedToaster} & Toast notifications follow the selected theme \\
     \code{Button}, \code{utils} & Variants and class name merging \\
     \bottomrule
   \end{tabularx}
@@ -219,8 +246,8 @@ Table~\ref{tab:fe-tests} lists the covered components.
 The WebSocket hooks are tested by mocking the STOMP client: the tests capture the
 \code{onConnect} callback, invoke it manually, deliver fake message frames, and assert
 that the hook subscribes to the right destination, forwards the events, and deactivates
-the client when the component unmounts. In total the frontend suite contains 100 tests in
-27 files, and all of them pass.
+the client when the component unmounts. In total the frontend suite contains 107 tests in
+29 files, and all of them pass.
 
 \screenshot[!htb]{frontend-tests}{Vitest output of the frontend test suite}{fig:frontend-tests}{0.85}
 
