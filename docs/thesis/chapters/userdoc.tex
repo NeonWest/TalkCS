@@ -66,8 +66,6 @@ assigned by an administrator (see Section~\ref{sec:guide-admin}).
 % =====================================================================
 \section{System Requirements}
 
-\subsection{End-User Requirements}
-
 TalkCS is a web application. End users do not need to install any software on their
 device. The only requirements are:
 
@@ -80,211 +78,10 @@ device. The only requirements are:
 \end{itemize}
 
 The user interface is responsive and can be used on desktop computers, tablets and
-mobile phones (from a screen width of about 360 pixels).
+mobile phones (from a screen width of about 360 pixels). The requirements for running
+or hosting the application from its source code are part of the developer
+documentation (Section~\ref{sec:install}).
 
-\subsection{Developer / Self-Hosting Requirements}
-
-Developers who wish to run the application locally, or institutions that want to host
-their own instance, need the following environment:
-
-\begin{table}[H]
-  \centering
-  \small
-  \begin{tabularx}{\textwidth}{@{}l X@{}}
-    \toprule
-    \textbf{Requirement} & \textbf{Minimum Version / Details} \\
-    \midrule
-    Operating System & Windows 10/11, macOS 12+, or Linux \\
-    Java Development Kit & JDK 21 (the Gradle toolchain is configured for Java 21) \\
-    PostgreSQL & 16 or later \\
-    Node.js & 20.19 or later (required by Vite 7); npm 10 or later \\
-    Git & Any recent stable version \\
-    Resend account & Optional; needed only for sending e-mails (free tier is sufficient)~\cite{resend} \\
-    Memory & At least 2 GB of free RAM (the backend runs with a 512 MB heap) \\
-    \bottomrule
-  \end{tabularx}
-  \caption{Developer system requirements}
-  \label{tab:dev-req}
-\end{table}
-
-Gradle itself does not need to be installed, because the repository contains the
-Gradle Wrapper (\code{gradlew}), which downloads the correct Gradle version
-automatically. The application was developed and tested on the following system:
-
-\begin{itemize}
-  \item Operating System: macOS
-  \item Java: OpenJDK 21
-  \item PostgreSQL: 16
-  \item Node.js: 20.x LTS with npm 10.x
-  \item Browsers: Google Chrome and Safari
-\end{itemize}
-
-% =====================================================================
-\section{Installation and Setup}
-\label{sec:install}
-
-This section describes how to set up and run TalkCS locally from the source code.
-
-\subsection{Prerequisites}
-
-Install the following tools before proceeding:
-
-\begin{itemize}
-  \item Java 21 (for example Eclipse Temurin): \url{https://adoptium.net/}
-  \item PostgreSQL 16: \url{https://www.postgresql.org/download/}
-  \item Node.js (includes npm): \url{https://nodejs.org/}
-  \item Git: \url{https://git-scm.com/downloads}
-\end{itemize}
-
-After installation, verify that the tools are available by running these commands in
-a terminal:
-
-\begin{lstlisting}[language=bash,caption={Verifying the installed tools},label={lst:verify}]
-java -version
-psql --version
-node --version
-npm --version
-\end{lstlisting}
-
-To enable e-mail sending (password reset links, mention and accepted-answer
-notifications, and the daily digest), create a free account at
-\url{https://resend.com/} and generate an API key. Without a key the application
-works normally, but e-mails are not delivered.
-
-\subsection{Project Setup}
-
-Clone the repository and install the frontend dependencies:
-
-\begin{lstlisting}[language=bash,caption={Cloning the repository and installing dependencies},label={lst:clone}]
-git clone https://github.com/NeonWest/TalkCS.git
-cd TalkCS
-cd frontend
-npm install
-cd ..
-\end{lstlisting}
-
-The \code{npm install} command downloads all packages defined in
-\code{frontend/package.json}, including React, React Router, TanStack Query, the
-Markdown editor and the STOMP client. The backend dependencies (Spring Boot, the
-PostgreSQL driver, JJWT, etc.) are downloaded automatically by Gradle the first time
-the backend is built.
-
-\subsection{Database Setup}
-
-Create an empty PostgreSQL database called \code{talkcs}:
-
-\begin{lstlisting}[language=bash,caption={Creating the database},label={lst:createdb}]
-psql -U postgres -c "CREATE DATABASE talkcs;"
-\end{lstlisting}
-
-No SQL scripts have to be executed manually. When the backend starts, Hibernate
-creates and updates all tables automatically from the entity classes
-(\code{spring.jpa.hibernate.ddl-auto=update}), and the twelve milestone badges are
-inserted on the first start-up.
-
-\subsection{Environment Configuration}
-
-Create a file named \code{.env} in the root directory of the project and populate it
-with the following variables, substituting your own values:
-
-\begin{lstlisting}[language=Properties,caption={Content of \texttt{.env}},label={lst:env}]
-DB_USERNAME=postgres
-DB_PASSWORD=your-database-password
-JWT_SECRET=a-long-random-base64-encoded-secret
-RESEND_API_KEY=your-resend-api-key
-\end{lstlisting}
-
-The \code{JWT\_SECRET} is used to sign authentication tokens with the HMAC-SHA
-algorithm. It must be a Base64-encoded value of at least 32 bytes; a suitable secret
-can be generated with \code{openssl rand -base64 64}.
-
-The backend reads further optional variables, listed in Table~\ref{tab:env}. Their
-defaults are suitable for local development.
-
-\begin{table}[H]
-  \centering
-  \small
-  \begin{tabularx}{\textwidth}{@{}l X p{0.33\textwidth}@{}}
-    \toprule
-    \textbf{Variable} & \textbf{Purpose} & \textbf{Default} \\
-    \midrule
-    \code{SPRING\_DATASOURCE\_URL} & JDBC URL of the database & \url{jdbc:postgresql://localhost:5432/talkcs} \\
-    \code{DB\_USERNAME} & Database user & \code{postgres} \\
-    \code{DB\_PASSWORD} & Database password & (empty) \\
-    \code{JWT\_SECRET} & Base64 key for signing JWTs & development placeholder \\
-    \code{RESEND\_API\_KEY} & API key of the e-mail service & \code{dummy} \\
-    \code{APP\_BASE\_URL} & Public URL of the frontend (e-mail links, allowed CORS and WebSocket origin) & \url{http://localhost:5173} \\
-    \code{PORT} & HTTP port of the backend & \code{8080} \\
-    \code{VITE\_API\_URL} & (frontend) URL of the backend API & \url{http://localhost:8080} \\
-    \bottomrule
-  \end{tabularx}
-  \caption{Environment variables}
-  \label{tab:env}
-\end{table}
-
-\noindent\textbf{Important:} never commit the \code{.env} file to a public repository,
-as it contains secret keys. It is excluded from version control via \code{.gitignore}.
-
-\subsection{Starting the Application}
-
-On macOS and Linux, both the backend and the frontend can be started with a single
-script from the project root. The script loads the variables from \code{.env}, stops
-any process that is still listening on ports 8080 and 5173, and starts both servers:
-
-\begin{lstlisting}[language=bash,caption={Starting backend and frontend together},label={lst:start}]
-./start.sh
-\end{lstlisting}
-
-Alternatively, the two parts can be started separately in two terminals. This is also
-the way to run the application on Windows (using \code{gradlew.bat}):
-
-\begin{lstlisting}[language=bash,caption={Starting the backend and frontend separately},label={lst:start-sep}]
-# Terminal 1 - backend (http://localhost:8080)
-set -a && source .env && set +a
-cd backend
-./gradlew bootRun
-
-# Terminal 2 - frontend (http://localhost:5173)
-cd frontend
-npm run dev
-\end{lstlisting}
-
-The application is then available at \url{http://localhost:5173} in the browser.
-
-\subsection{Creating the First Administrator}
-
-For security reasons, the registration form always creates accounts with the Student
-role, and only an administrator can change roles. To bootstrap a new installation,
-register a normal account through the web interface and then promote it once directly
-in the database:
-
-\begin{lstlisting}[language=SQL,caption={Promoting the first administrator},label={lst:first-admin}]
-UPDATE users SET role = 'ADMIN' WHERE email = 'admin@university.edu';
-\end{lstlisting}
-
-After logging out and back in, the account has access to the Admin Panel, from where
-all further role changes can be made through the user interface.
-
-\subsection{Building for Production}
-
-The backend is packaged as a single executable JAR file, and the frontend is compiled
-into static files that any web server or static hosting service can serve:
-
-\begin{lstlisting}[language=bash,caption={Building and running for production},label={lst:prod}]
-# Backend: produces backend/build/libs/backend-0.0.1-SNAPSHOT.jar
-cd backend
-./gradlew bootJar
-java -jar build/libs/*.jar
-
-# Frontend: produces the static site in frontend/dist
-cd frontend
-VITE_API_URL=https://api.your-university.edu npm run build
-\end{lstlisting}
-
-The repository already contains deployment descriptors for two common hosting
-options: \code{backend/nixpacks.toml} describes the build and start commands for
-Nixpacks-based platforms~\cite{nixpacks}, and \code{frontend/vercel.json} configures Vercel~\cite{vercel}
-to route every path to \code{index.html}, which is necessary for client-side routing.
 
 % =====================================================================
 \section{Features Overview}
@@ -347,7 +144,9 @@ Table~\ref{tab:features} summarizes all major features of TalkCS.
 This section provides step-by-step instructions for using each feature of TalkCS. It
 walks through the functionality from the perspective of a new user, starting with
 registration and continuing through each module. Screenshots illustrate the interface
-and the key interactions.
+and the key interactions. They show the light theme, which suits the printed page;
+the dark theme, the default of the application, is shown in Figure~\ref{fig:themes}
+(Section~\ref{sec:guide-theme}).
 
 \subsection{Authentication}
 
@@ -723,6 +522,7 @@ The panel has four tabs:
 
 \FloatBarrier
 \subsection{Theme Toggle}
+\label{sec:guide-theme}
 
 TalkCS supports a dark and a light display mode. The dark theme with orange accents is
 the default. The sun/moon button in the navigation bar switches the theme instantly

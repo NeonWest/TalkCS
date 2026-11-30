@@ -1,11 +1,12 @@
-\chapter{Testing}
-\label{ch:testing}
+% =====================================================================
+\section{Testing}
+\label{sec:testing}
 
 The correctness of TalkCS was verified with automated tests on both the backend and the
 frontend, complemented by manual testing of the complete application in the browser.
-This chapter describes the testing strategy, the test suites, and their results.
+This section describes the testing strategy, the test suites, and their results.
 
-\section{Testing Strategy}
+\subsection{Testing Strategy}
 
 The automated tests follow the idea of the \emph{test pyramid}: a large number of fast,
 isolated unit tests for the business logic, a smaller number of tests for the web and
@@ -47,7 +48,7 @@ uses a fixed test JWT secret, and a dummy e-mail API key, so the tests never tou
 development database or send real e-mails. Each test that needs a logged-in user sets the
 security context through a small helper class (\code{SecurityTestSupport}).
 
-\section{Backend Unit Tests}
+\subsection{Backend Unit Tests}
 
 Service tests are plain JUnit 5 tests that run with the \code{MockitoExtension}. The
 service under test is created with \code{@InjectMocks}, and all of its dependencies
@@ -89,30 +90,10 @@ expected behaviour and the error cases. The most important tested rules are:
     notifications who have not opted out.
 \end{description}
 
-Code~\ref{lst:test-vote} shows a typical service test, which checks that withdrawing a
-vote restores the author's reputation.
+A typical service test checks, for example, that withdrawing a vote restores the
+author's reputation.
 
-\begin{lstlisting}[language=Java,caption={Unit test of vote toggling (\texttt{VoteServiceTests.java})},label={lst:test-vote}]
-@Test
-void voteOnPost_togglingSameVoteRemovesIt() {
-    SecurityTestSupport.setAuth("voter@t.com");
-    User voter = user(2L, "voter@t.com", 0);
-    User author = user(1L, "a@t.com", 11);
-    Post p = Post.builder().id(1L).author(author).category(cat()).build();
-    Vote existing = Vote.builder().id(50L).voter(voter).post(p).value(1).build();
-    when(userRepository.findByEmail("voter@t.com")).thenReturn(Optional.of(voter));
-    when(postRepository.findById(1L)).thenReturn(Optional.of(p));
-    when(voteRepository.findByVoterIdAndPostId(2L, 1L)).thenReturn(Optional.of(existing));
-    when(categoryReputationRepository.findByUserIdAndCategoryId(any(), any()))
-        .thenReturn(Optional.empty());
-
-    voteService.voteOnPost(1L, 1);
-    assertThat(author.getReputation()).isEqualTo(10);
-    verify(voteRepository).delete(existing);
-}
-\end{lstlisting}
-
-\section{Backend Controller Tests}
+\subsection{Backend Controller Tests}
 
 Controller tests use Spring's \code{@WebMvcTest} slice, which starts only the web layer
 of the application: the controller under test, JSON serialization, validation and
@@ -126,22 +107,9 @@ Three of the classes (\code{AdminControllerTests}, \code{CategoryControllerTests
 security, and use \code{@WithMockUser} to verify the role-based access rules. For example,
 they check that a user with the Student role receives \code{403 Forbidden} when trying to
 read the admin statistics, create or archive a category, list the pending calendar
-proposals or approve a proposal (Code~\ref{lst:test-403}).
+proposals or approve a proposal.
 
-\begin{lstlisting}[language=Java,caption={Verifying role-based access control (\texttt{CategoryControllerTests.java})},label={lst:test-403}]
-@Test
-@WithMockUser(roles = "STUDENT")
-void createCategory_returns403ForStudent() throws Exception {
-    CategoryRequest req = new CategoryRequest();
-    req.setName("X"); req.setDescription("d");
-    mockMvc.perform(post("/api/categories")
-            .contentType(MediaType.APPLICATION_JSON)
-            .content(objectMapper.writeValueAsString(req)))
-        .andExpect(status().isForbidden());
-}
-\end{lstlisting}
-
-\section{Backend Repository Tests}
+\subsection{Backend Repository Tests}
 
 Repository tests use the \code{@DataJpaTest} slice, which starts Hibernate with the H2
 database and rolls back every test in a transaction. They verify the derived and custom
@@ -152,7 +120,7 @@ than 255 characters are stored, that unread notifications are counted
 and marked as read correctly, that votes are filtered by value, and that the popular
 tags query orders tags by the number of posts using them.
 
-\section{Backend Integration Tests}
+\subsection{Backend Integration Tests}
 
 Three test classes start the complete Spring application context with
 \code{@SpringBootTest}. The first one simply checks that the application context loads, which catches configuration
@@ -166,11 +134,11 @@ token, expecting a successful response. This test passes through the real
 frontend URL and the local development server are allowed, while any other origin is
 rejected.
 
-\section{Backend Test Results and Coverage}
+\subsection{Backend Test Results and Coverage}
 
 All 205 backend tests in 45 test classes pass. The complete suite runs in about ten
 seconds. Code coverage is measured with JaCoCo, which is configured in Gradle to produce
-an HTML report after every test run (\code{backend/build/reports/jacoco/test/html}).
+an HTML report after every test run (\code{backend/\allowbreak build/\allowbreak reports/\allowbreak jacoco/\allowbreak test/\allowbreak html}).
 Table~\ref{tab:coverage} summarizes the coverage per package.
 
 \begin{table}[H]
@@ -203,7 +171,7 @@ filter is exercised by the integration test instead.
 \screenshot{backend-tests}{Gradle test report of the backend test suite}{fig:backend-tests}{0.85}
 
 \FloatBarrier
-\section{Frontend Tests}
+\subsection{Frontend Tests}
 
 Frontend tests are written with Vitest, which shares its configuration with Vite, and run
 in a simulated browser environment (jsdom).
@@ -257,7 +225,7 @@ the client when the component unmounts. In total the frontend suite contains 100
 \screenshot[!htb]{frontend-tests}{Vitest output of the frontend test suite}{fig:frontend-tests}{0.85}
 
 \FloatBarrier
-\section{Manual Testing}
+\subsection{Manual Testing}
 
 After each development phase, the complete application was started locally and the main
 user flows were tested manually: the backend endpoints with \code{curl}, and the user

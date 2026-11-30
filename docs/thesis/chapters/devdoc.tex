@@ -2,11 +2,27 @@
 \label{ch:devdoc}
 
 This chapter describes the technical design and implementation of TalkCS. It covers
-the system architecture, the technologies used, the database structure, the module
-structure of the backend and the frontend, and the most important implementation
-details. The testing of the system is presented separately in
-Chapter~\ref{ch:testing}.
+the functional requirements, the system architecture, the technologies used, the
+database structure, the module structure of the backend and the frontend, the most
+important implementation details, the installation from source code, and the testing
+of the system.
 
+\section{Functional Requirements}
+\label{sec:requirements}
+
+The functional requirements of TalkCS are summarized by its use cases.
+Figure~\ref{fig:usecase} shows the main use cases of the three user roles. Because
+the roles build on each other, a Professor can do everything a Student can, and an
+Admin can do everything a Professor can; this is shown with generalization arrows.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/usecase}
+  \caption{Use case diagram of TalkCS}
+  \label{fig:usecase}
+\end{figure}
+
+% =====================================================================
 \section{Technical Overview}
 
 TalkCS is implemented as a three-tier web application with a clear separation between
@@ -17,6 +33,8 @@ the presentation layer, the application layer, and the data layer:
     with React. After the initial download of the static files it runs entirely in the
     browser, renders all pages on the client side and communicates with the backend
     through a REST API over HTTP and through STOMP messages over a WebSocket connection.
+    The static files of the frontend are served by the backend itself, from the same
+    address as the API.
   \item The \textbf{backend} is a Spring Boot application that exposes the REST API and
     the WebSocket endpoint. It contains the whole business logic: authentication and
     authorization, voting and reputation, badges, similarity detection, notifications,
@@ -59,8 +77,8 @@ possible, widely used open-source components were preferred over custom solution
     features; SockJS is used as a fallback transport~\cite{springwebsocket,stomp}.
   \item \textbf{JJWT 0.12:} a library for creating and verifying JSON Web
     Tokens~\cite{jjwt,jwt}.
-  \item \textbf{BCrypt:} the password hashing function used by Spring Security's
-    \code{BCryptPasswordEncoder}~\cite{bcrypt}.
+  \item \textbf{BCrypt:} Spring Security's \code{BCryptPasswordEncoder} hashes all
+    passwords with the BCrypt function~\cite{bcrypt}.
   \item \textbf{Resend:} a transactional e-mail service, used through its Java SDK to
     send notification and password reset e-mails~\cite{resend}.
   \item \textbf{Lombok:} generates constructors, getters, setters and builders at compile
@@ -146,6 +164,7 @@ Figure~\ref{fig:architecture}.
 \end{description}
 
 \subsection{Backend Layers}
+\label{sec:backend-layers}
 
 Inside the backend, the code follows the layered architecture that is customary in
 Spring applications. Each layer only depends on the layer directly below it:
@@ -168,6 +187,13 @@ Spring applications. Each layer only depends on the layer directly below it:
   \item \textbf{Model layer} (\code{model} package): JPA entity classes that are mapped
     to database tables.
 \end{enumerate}
+
+The controllers handle only the REST API under \code{/api} and the WebSocket endpoint
+under \code{/ws}. The pages of the single-page application are not produced by
+controllers: the compiled frontend is packaged into the backend's JAR file, and
+Spring's static resource handling delivers its JavaScript, CSS and image files. Every
+other path is answered with the frontend's \code{index.html}, after which React Router
+renders the requested page in the browser (Section~\ref{sec:prod-build}).
 
 Data transfer objects (\code{dto} package) form the contract between the backend and
 the frontend. Entities are never serialized directly; this prevents leaking sensitive
@@ -234,10 +260,10 @@ two users.
 % =====================================================================
 \section{User Interface Wireframes}
 
-Before implementation, the main screens were designed as low-fidelity wireframes.
-They define the placement of the navigation, the content and the sidebars, and were
-used as a reference throughout development. The final interface follows these layouts
-with a dark theme and orange accents.
+The following wireframes summarize the layout of the main screens: the placement of
+the navigation, the content and the sidebars. They are low-fidelity sketches without
+colours or real content, drawn in LaTeX with the TikZ package, and they match the
+layout of the final interface.
 
 \input{figures/wireframes}
 
@@ -263,7 +289,6 @@ the source layout in more detail.
     \code{backend/nixpacks.toml} & Build and start commands for deployment \\
     \code{frontend/} & React application (npm project) \\
     \code{frontend/src/} & TypeScript source code and tests \\
-    \code{frontend/vercel.json} & SPA routing configuration for deployment \\
     \code{start.sh} & Starts backend and frontend together \\
     \code{test.sh} & Runs all backend and frontend tests \\
     \code{.env} & Local secrets (not versioned) \\
@@ -280,7 +305,7 @@ backend/src/main/java/com/talkcs/backend/
                             GlobalExceptionHandler, BadgeInitializer
   controller/               14 REST controllers
   dto/                      request and response objects
-  model/                    20 JPA entities and enums
+  model/                    19 JPA entities and 2 enums
   repository/               Spring Data JPA repositories
   security/                 JwtUtils, JwtAuthFilter, UserLoader,
                             WebSocketAuthInterceptor
@@ -320,28 +345,15 @@ layer.
 
 Figure~\ref{fig:er} shows the entities of the database and their relations. For
 readability, only the primary keys, foreign keys and the most important attributes are
-shown; the complete column lists are given in Section~\ref{sec:tables}.
+shown: \textbf{PK} marks primary keys, \textbf{FK} foreign keys, and \textbf{U} unique
+columns. Column names follow Hibernate's default naming strategy, which converts the
+camel-case field names of the entities to snake case.
 
 \begin{figure}[p]
   \centering
   \input{figures/er}
   \caption{Entity-relationship diagram of the TalkCS database}
   \label{fig:er}
-\end{figure}
-
-\input{chapters/tables}
-
-\subsection{Use Case Diagram}
-
-Figure~\ref{fig:usecase} shows the main use cases of the three user roles. Because
-the roles build on each other, a Professor can do everything a Student can, and an
-Admin can do everything a Professor can; this is shown with generalization arrows.
-
-\begin{figure}[htbp]
-  \centering
-  \input{figures/usecase}
-  \caption{Use case diagram of TalkCS}
-  \label{fig:usecase}
 \end{figure}
 
 \subsection{File Storage}
@@ -361,6 +373,46 @@ configured through Spring's multipart settings.
 
 % =====================================================================
 \section{Backend Module Structure}
+
+\subsection{Class Structure}
+\label{sec:backend-classes}
+
+Figure~\ref{fig:backend-classes} shows all classes of the backend, grouped by package.
+The four packages on the left form the layers described in
+Section~\ref{sec:backend-layers}: controllers use services, services use repositories,
+and repositories manage the entities of the model. The packages on the right are used
+across the layers. The DTOs form the contract with the frontend, the \code{security}
+package authenticates requests, and the \code{config} package sets up the application.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/backend-classes}
+  \caption{Classes of the backend, grouped by package. Dashed arrows show dependencies
+    between packages; the model classes are used by every package, which is not drawn.}
+  \label{fig:backend-classes}
+\end{figure}
+
+Figure~\ref{fig:vote-classes} follows one feature, voting, through all layers.
+\code{VoteController} receives the vote with a \code{VoteRequest} body and passes it to
+\code{VoteService}. The service loads the voter and the voted post, comment or resource
+through the repositories, and stores, changes or deletes the \code{Vote}. It then
+updates the reputation of the author. For posts and comments it also updates the
+author's \code{CategoryReputation} in the category of the post
+(\code{adjustCategoryRep}) and asks \code{BadgeService} to check the expertise badges.
+The rules of this computation are described in Section~\ref{sec:voting}. The other
+features follow the same structure: a controller, one or more services
+(Table~\ref{tab:services}), and the repositories of the entities they work with.
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/vote-classes}
+  \caption{Class diagram of the voting feature across the backend layers. Only the
+    members involved in voting are shown (\ldots\ marks omitted members), and dashed
+    arrows are dependencies; methods marked
+    with $^\wedge$ are inherited from \code{JpaRepository}. The associations between the
+    entities are shown in Figure~\ref{fig:er}.}
+  \label{fig:vote-classes}
+\end{figure}
 
 \subsection{Services}
 
@@ -525,13 +577,48 @@ the response body. The frontend displays this message to the user. Requests with
 valid authentication on a protected endpoint are answered by the security
 configuration with \code{401 Unauthorized} and a JSON error body.
 
+\FloatBarrier
 % =====================================================================
 \section{Frontend Module Structure}
 
+\subsection{Layer Structure}
+\label{sec:frontend-layers}
+
+Like the backend, the frontend is organized in layers, shown in
+Figure~\ref{fig:frontend-layers}:
+
+\begin{figure}[htbp]
+  \centering
+  \input{figures/frontend-layers}
+  \caption{Layers of the frontend and its connections to the backend}
+  \label{fig:frontend-layers}
+\end{figure}
+
+\begin{enumerate}
+  \item \textbf{User interface} (\code{pages} and \code{components}): one page component
+    per route and the shared components the pages are built from. Pages react to user
+    events, such as clicks and form submissions, and keep the state that belongs to a
+    single page.
+  \item \textbf{State and live updates} (\code{context}, TanStack Query and
+    \code{hooks}): the React contexts hold application-wide state (the logged-in user,
+    the theme and the post composer), TanStack Query caches server data that several
+    components show, such as the categories, the global feed and the notifications, and
+    the STOMP clients receive live updates from the backend.
+  \item \textbf{API access} (\code{api}): typed functions, one module per backend
+    resource. This is the only place where endpoint URLs are written.
+  \item \textbf{HTTP client} (\code{api.ts}): the shared Axios instance, which sends
+    every request and applies the authentication rules in its interceptors.
+\end{enumerate}
+
+Each layer only calls the layers below it. Data that only one page needs is loaded by
+the page itself, which calls the API modules directly; data shared between components
+goes through TanStack Query, which calls the same API modules.
+
+\FloatBarrier
 \subsection{Context Providers}
 
-Global state is kept in three React contexts, mounted in \code{App.tsx} around the
-router:
+Global state is kept in three React contexts, provided in \code{App.tsx} around all
+pages:
 
 \begin{itemize}
   \item \code{AuthContext} holds the logged-in user and the token, restores them from
@@ -605,33 +692,11 @@ The \code{api} directory contains one module per backend resource (\code{auth},
 \code{chat}, \code{calendar}, \code{notifications}, \code{admin}, \code{badges},
 \code{tags}, \code{categories}, \code{search}). Each module exports typed functions,
 for example \code{getPosts(categoryId, page, size, sortBy)}, so components never build
-URLs themselves. All modules share the Axios instance defined in \code{api.ts}
-(Code~\ref{lst:axios}), whose base URL is read from the \code{VITE\_API\_URL}
-environment variable.
-
-\begin{lstlisting}[language=TypeScript,caption={Shared Axios instance with authentication interceptors (\texttt{api.ts}, abridged)},label={lst:axios}]
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080',
-});
-
-// Attach the JWT to every request
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) config.headers.Authorization = `Bearer ${token}`;
-  return config;
-});
-
-// An expired or invalid token logs the user out
-api.interceptors.response.use((r) => r, (error) => {
-  if (error.response?.status === 401) {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    if (!window.location.pathname.includes('/login'))
-      window.location.href = '/login';
-  }
-  return Promise.reject(error);
-});
-\end{lstlisting}
+URLs themselves. All modules share the Axios instance defined in \code{api.ts}. It
+uses relative URLs, so every request goes to the address the page was loaded from: the
+backend itself in production, and the Vite development server during development,
+which forwards the request to the backend. The WebSocket connections are opened the
+same way.
 
 Two custom hooks encapsulate the WebSocket subscriptions for live updates:
 \code{usePostUpdates(categoryId, onUpdate)} subscribes to
@@ -640,42 +705,54 @@ Two custom hooks encapsulate the WebSocket subscriptions for live updates:
 deactivate it when it unmounts, so that no connection is left open after the user
 leaves a page.
 
+\subsection{From a User Event to the Backend}
+\label{sec:frontend-flow}
+
+The following steps show how a user event travels through the layers, using the
+up-vote of a post as an example. The backend side of the same flow is shown in
+Figure~\ref{fig:vote-classes}.
+
+\begin{enumerate}
+  \item The user clicks the up-vote arrow on the post page. The button's \code{onClick}
+    handler calls \code{handleVotePost(1)} in \code{PostPage}, which clears any previous
+    error message and disables both arrows while the request is running.
+  \item The handler calls \code{voteOnPost(post.id, 1)} from the \code{votes} API module,
+    which sends \code{POST /api/votes/post/\{id\}} with the body \code{\{"value": 1\}}
+    through the shared Axios instance.
+  \item The request interceptor adds the \code{Authorization: Bearer <token>} header with
+    the token stored in \code{localStorage}. Because the URL is relative, the request
+    goes to the backend that served the page.
+  \item On the backend, \code{JwtAuthFilter} authenticates the request, and
+    \code{VoteController} and \code{VoteService} apply the vote
+    (Section~\ref{sec:voting}).
+  \item When the response arrives, the handler reloads the post with \code{getPostById}
+    and stores it in the page state, and React re-renders the page with the new score
+    and the highlighted arrow. If the backend rejects the vote, for example because users
+    cannot vote on their own posts, the error message of the response is shown on the
+    post instead. A \code{401 Unauthorized} response is handled centrally: the response
+    interceptor removes the stored session and redirects to the login page.
+\end{enumerate}
+
+Shared data takes the same path through TanStack Query. A component reads it with
+\code{useQuery}, and after a change it invalidates the corresponding query key, so that
+every component showing the data loads it again. For example, creating a category
+invalidates the \code{categories} key, which updates both the category list of the home
+page and the category selector of the post composer. Changes made by other users reach
+the page through the STOMP clients: when a comment is created, edited or deleted,
+\code{useCommentUpdates} calls the refresh function of \code{PostPage}, which loads the
+comments again through the same API module.
+
+\FloatBarrier
 % =====================================================================
 \section{Key Implementation Details}
 
 \subsection{Token Generation and Validation}
 
-JWTs are created and verified by the \code{JwtUtils} component
-(Code~\ref{lst:jwt}). The token contains the user's e-mail address as subject and an
+JWTs are created and verified by the \code{JwtUtils} component. The token contains the user's e-mail address as subject and an
 expiry time of 24 hours, and is signed with the HMAC-SHA key derived from the
 Base64-encoded secret. Because the e-mail address is the subject, the
 \code{UserLoader} (the application's \code{UserDetailsService}) looks users up by
 e-mail and grants them the authority \code{ROLE\_<role>}.
-
-\begin{lstlisting}[language=Java,caption={Creating and validating JWTs (\texttt{JwtUtils.java}, abridged)},label={lst:jwt}]
-public String generateToken(String username) {
-    return Jwts.builder()
-        .subject(username)
-        .issuedAt(new Date())
-        .expiration(new Date(System.currentTimeMillis() + jwtExpirationMs))
-        .signWith(getSigningKey())
-        .compact();
-}
-
-public boolean validateToken(String token) {
-    try {
-        Jwts.parser().verifyWith(getSigningKey()).build()
-            .parseSignedClaims(token);   // checks signature and expiry
-        return true;
-    } catch (Exception e) {
-        return false;
-    }
-}
-
-private SecretKey getSigningKey() {
-    return Keys.hmacShaKeyFor(Decoders.BASE64.decode(jwtSecret));
-}
-\end{lstlisting}
 
 Authorization is enforced at two levels. Role-based rules are declared on controller
 methods, e.g. \code{@PreAuthorize("hasAnyRole('ADMIN', 'PROFESSOR')")}, or on a whole
@@ -685,6 +762,7 @@ services by comparing the e-mail of the authenticated user with the owner of the
 entity.
 
 \subsection{Voting and Reputation}
+\label{sec:voting}
 
 A vote is stored as a \code{Vote} row with the value $+1$ or $-1$ and a reference to
 exactly one target: a post, a comment or a resource. Unique constraints on
@@ -705,33 +783,8 @@ service distinguishes three cases:
 \end{itemize}
 
 For posts and comments, the same change is applied to the \code{CategoryReputation} of
-the author in the category of the post, which is created on demand
-(Code~\ref{lst:vote}). After every vote, \code{BadgeService.checkExpertiseBadges}
+the author in the category of the post, which is created on demand. After every vote, \code{BadgeService.checkExpertiseBadges}
 checks whether the author has reached a new expertise threshold in that category.
-
-\begin{lstlisting}[language=Java,caption={Applying a vote to a post (\texttt{VoteService.java}, abridged)},label={lst:vote}]
-voteRepository.findByVoterIdAndPostId(voter.getId(), postId).ifPresentOrElse(
-    existing -> {
-        if (existing.getValue() == value) {          // toggle off
-            author.setReputation(author.getReputation() - value);
-            adjustCategoryRep(author, post.getCategory(), -value);
-            voteRepository.delete(existing);
-        } else {                                     // switch direction
-            int delta = value - existing.getValue();
-            author.setReputation(author.getReputation() + delta);
-            adjustCategoryRep(author, post.getCategory(), delta);
-            existing.setValue(value);
-            voteRepository.save(existing);
-        }
-    },
-    () -> {                                          // first vote
-        author.setReputation(author.getReputation() + value);
-        adjustCategoryRep(author, post.getCategory(), value);
-        voteRepository.save(Vote.builder().voter(voter).post(post)
-            .value(value).createdAt(LocalDateTime.now()).build());
-    });
-badgeService.checkExpertiseBadges(author, post.getCategory());
-\end{lstlisting}
 
 Accepting an answer adds 15 points to the answerer's global and category reputation
 and 2 points to the question author; withdrawing the acceptance subtracts the global
@@ -858,21 +911,10 @@ by \code{CommentService.getChildren} and returned as a nested \code{children} li
 frontend renders this structure with a recursive component.
 
 When a comment is created, edited or deleted, the \code{CommentController} publishes a
-small event to \code{/topic/post/\{postId\}} (Code~\ref{lst:broadcast}). Every browser
+small event to \code{/topic/post/\{postId\}}. Every browser
 displaying that post receives the event through the \code{useCommentUpdates} hook and
 refetches the comments. Posts in a category are kept up to date in the same way through
 \code{/topic/category/\{categoryId\}}.
-
-\begin{lstlisting}[language=Java,caption={Broadcasting a new comment (\texttt{CommentController.java})},label={lst:broadcast}]
-@PostMapping
-public ResponseEntity<CommentResponse> createComment(
-        @Valid @RequestBody CommentRequest request) {
-    CommentResponse response = commentservice.createComment(request);
-    messagingTemplate.convertAndSend("/topic/post/" + request.getPostId(),
-            (Object) Map.of("action", "created", "comment", response));
-    return ResponseEntity.ok(response);
-}
-\end{lstlisting}
 
 \subsection{Direct Messaging}
 
@@ -898,20 +940,10 @@ user (other than the author) is notified. Every notification is stored in the da
 mentions and accepted answers additionally trigger an immediate HTML e-mail through
 \code{EmailService}, unless the user has disabled e-mail notifications.
 
-The daily digest is implemented with Spring's task scheduling
-(Code~\ref{lst:digest}). Scheduling is enabled on the application class with
+The daily digest is implemented with Spring's task scheduling.
+Scheduling is enabled on the application class with
 \code{@EnableScheduling}, and the job runs every weekday at 8:00 server time. Failures to
 send an e-mail are logged but never interrupt the operation that triggered them.
-
-\begin{lstlisting}[language=Java,caption={Scheduled daily digest (\texttt{EmailDigestService.java}, abridged)},label={lst:digest}]
-@Scheduled(cron = "0 0 8 * * MON-FRI")
-public void sendDailyDigests() {
-    LocalDateTime since = LocalDateTime.now().minusHours(24);
-    userRepository.findAll().stream()
-        .filter(User::isEmailNotificationsEnabled)
-        .forEach(user -> sendDigestForUser(user, since));
-}
-\end{lstlisting}
 
 \subsection{Calendar Visibility and Proposals}
 
@@ -946,3 +978,228 @@ public category list, and they can be restored at any time. Deleted users are
 \code{deleted\_user\_<id>} and \code{deleted\_<id>@deleted.invalid}, and their password,
 bio and avatar are removed. Their posts and comments stay in place, attributed to the
 anonymized account, but the account can no longer be used to log in.
+
+\FloatBarrier
+% =====================================================================
+\section{Installation and Setup}
+\label{sec:install}
+
+This section describes how to set up TalkCS from its source code, how to run it
+during development, and how to build and run it in production as a single executable
+JAR file.
+
+\subsection{Developer / Self-Hosting Requirements}
+
+Developers who wish to run the application locally, or institutions that want to host
+their own instance, need the following environment:
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X@{}}
+    \toprule
+    \textbf{Requirement} & \textbf{Minimum Version / Details} \\
+    \midrule
+    Operating System & Windows 10/11, macOS 12+, or Linux \\
+    Java Development Kit & JDK 21 (the Gradle toolchain is configured for Java 21) \\
+    PostgreSQL & 16 or later \\
+    Node.js & 20.19 or later (required by Vite 7); npm 10 or later. Needed for
+      development and for building, not for running the JAR \\
+    Git & Optional; needed only to work with the version-controlled repository \\
+    Resend account & Optional; needed only for sending e-mails (free tier is sufficient)~\cite{resend} \\
+    Memory & At least 2 GB of free RAM (the backend runs with a 512 MB heap) \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Developer system requirements}
+  \label{tab:dev-req}
+\end{table}
+
+Gradle itself does not need to be installed, because the project contains the
+Gradle Wrapper (\code{gradlew}), which downloads the correct Gradle version
+automatically. The application was developed and tested on the following system:
+
+\begin{itemize}
+  \item Operating System: macOS
+  \item Java: OpenJDK 21
+  \item PostgreSQL: 16
+  \item Node.js: 20.x LTS with npm 10.x
+  \item Browsers: Google Chrome and Safari
+\end{itemize}
+
+\subsection{Prerequisites}
+
+Install the following tools before proceeding:
+
+\begin{itemize}
+  \item Java 21 (for example Eclipse Temurin): \url{https://adoptium.net/}
+  \item PostgreSQL 16: \url{https://www.postgresql.org/download/}
+  \item Node.js (includes npm): \url{https://nodejs.org/}
+  \item Git (optional): \url{https://git-scm.com/downloads}
+\end{itemize}
+
+After installation, verify that the tools are available by running these commands in
+a terminal:
+
+\begin{lstlisting}[language=bash,caption={Verifying the installed tools},label={lst:verify}]
+java -version
+psql --version
+node --version
+npm --version
+\end{lstlisting}
+
+To enable e-mail sending (password reset links, mention and accepted-answer
+notifications, and the daily digest), create a free account at
+\url{https://resend.com/} and generate an API key. Without a key the application
+works normally, but e-mails are not delivered.
+
+\subsection{Obtaining the Source Code}
+
+The complete source code of TalkCS is submitted together with this thesis, so
+installing it does not depend on any external service. Copy the submitted \code{TalkCS}
+directory to the target machine, or extract the submitted archive there. The same code
+is also published at \url{https://github.com/NeonWest/TalkCS}, but the submitted copy is
+self-contained. For development, install the frontend dependencies:
+
+\begin{lstlisting}[language=bash,caption={Installing the frontend dependencies},label={lst:deps}]
+cd TalkCS/frontend
+npm install
+cd ..
+\end{lstlisting}
+
+The \code{npm install} command downloads all packages defined in
+\code{frontend/\allowbreak package.json}, including React, React Router, TanStack Query, the
+Markdown editor and the STOMP client. The backend dependencies (Spring Boot, the
+PostgreSQL driver, JJWT, etc.) are downloaded automatically by Gradle the first time
+the backend is built. The production build (Section~\ref{sec:prod-build}) installs the
+frontend dependencies by itself.
+
+\subsection{Database Setup}
+
+Create an empty PostgreSQL database called \code{talkcs}:
+
+\begin{lstlisting}[language=bash,caption={Creating the database},label={lst:createdb}]
+psql -U postgres -c "CREATE DATABASE talkcs;"
+\end{lstlisting}
+
+No SQL scripts have to be executed manually. When the backend starts, Hibernate
+creates and updates all tables automatically from the entity classes
+(\code{spring.jpa.hibernate.ddl-auto=update}), and the twelve milestone badges are
+inserted on the first start-up.
+
+\subsection{Environment Configuration}
+
+Create a file named \code{.env} in the root directory of the project and populate it
+with the following variables, substituting your own values:
+
+\begin{lstlisting}[language=Properties,caption={Content of \texttt{.env}},label={lst:env}]
+DB_USERNAME=postgres
+DB_PASSWORD=your-database-password
+JWT_SECRET=a-long-random-base64-encoded-secret
+RESEND_API_KEY=your-resend-api-key
+\end{lstlisting}
+
+The \code{JWT\_SECRET} is used to sign authentication tokens with the HMAC-SHA
+algorithm. It must be a Base64-encoded value of at least 32 bytes; a suitable secret
+can be generated with \code{openssl rand -base64 64}.
+
+The backend reads further optional variables, listed in Table~\ref{tab:env}. Their
+defaults are suitable for local development.
+
+\begin{table}[H]
+  \centering
+  \small
+  \begin{tabularx}{\textwidth}{@{}l X p{0.33\textwidth}@{}}
+    \toprule
+    \textbf{Variable} & \textbf{Purpose} & \textbf{Default} \\
+    \midrule
+    \code{SPRING\_DATASOURCE\_URL} & JDBC URL of the database & \url{jdbc:postgresql://localhost:5432/talkcs} \\
+    \code{DB\_USERNAME} & Database user & \code{postgres} \\
+    \code{DB\_PASSWORD} & Database password & (empty) \\
+    \code{JWT\_SECRET} & Base64 key for signing JWTs & development placeholder \\
+    \code{RESEND\_API\_KEY} & API key of the e-mail service & \code{dummy} \\
+    \code{APP\_BASE\_URL} & Public URL of the application (e-mail links, allowed CORS and WebSocket origin) & \url{http://localhost:5173} \\
+    \code{PORT} & HTTP port of the backend, which in production is the port of the whole application & \code{8080} \\
+    \bottomrule
+  \end{tabularx}
+  \caption{Environment variables}
+  \label{tab:env}
+\end{table}
+
+\noindent\textbf{Important:} never commit the \code{.env} file to a public repository,
+as it contains secret keys. It is excluded from version control via \code{.gitignore}.
+
+\subsection{Running in Development}
+
+On macOS and Linux, both the backend and the frontend can be started with a single
+script from the project root. The script loads the variables from \code{.env}, stops
+any process that is still listening on ports 8080 and 5173, and starts both servers:
+
+\begin{lstlisting}[language=bash,caption={Starting backend and frontend together},label={lst:start}]
+./start.sh
+\end{lstlisting}
+
+Alternatively, the two parts can be started separately in two terminals. This is also
+the way to run the application on Windows (using \code{gradlew.bat}):
+
+\begin{lstlisting}[language=bash,caption={Starting the backend and frontend separately},label={lst:start-sep}]
+# Terminal 1 - backend (http://localhost:8080)
+set -a && source .env && set +a
+cd backend
+./gradlew bootRun
+
+# Terminal 2 - frontend (http://localhost:5173)
+cd frontend
+npm run dev
+\end{lstlisting}
+
+The application is then available at \url{http://localhost:5173} in the browser. The
+Vite development server serves the frontend with hot module replacement and forwards
+every request under \code{/api} and \code{/ws} to the backend on port 8080, so the
+frontend uses the same relative URLs as in production.
+
+\subsection{Creating the First Administrator}
+
+For security reasons, the registration form always creates accounts with the Student
+role, and only an administrator can change roles. To bootstrap a new installation,
+register a normal account through the web interface and then promote it once directly
+in the database:
+
+\begin{lstlisting}[language=SQL,caption={Promoting the first administrator},label={lst:first-admin}]
+UPDATE users SET role = 'ADMIN' WHERE email = 'admin@university.edu';
+\end{lstlisting}
+
+After logging out and back in, the account has access to the Admin Panel, from where
+all further role changes can be made through the user interface.
+
+\subsection{Building and Running in Production}
+\label{sec:prod-build}
+
+In production, TalkCS runs as a single executable JAR file that contains both the
+backend and the compiled frontend. The Gradle build first builds the frontend with npm
+and then packages the resulting static files into the JAR:
+
+\begin{lstlisting}[language=bash,caption={Building and running for production},label={lst:prod}]
+cd backend
+./gradlew bootJar            # builds the frontend, then the backend
+java -jar build/libs/*.jar
+\end{lstlisting}
+
+Node.js is needed only for building. Running the JAR requires nothing but Java 21 and
+access to the PostgreSQL database, configured with the environment variables of
+Table~\ref{tab:env}. The application is then available at \url{http://localhost:8080},
+or at the port given in \code{PORT}.
+
+The backend serves the user interface from the same address as the REST API. Requests
+under \code{/api} and \code{/ws} are handled by the controllers and the WebSocket
+endpoint. Every other request returns a file of the compiled frontend, such as a
+JavaScript bundle or an image, or, if no such file exists, the frontend's
+\code{index.html}. This way client-side routes such as \code{/post/5} also work when
+a page is reloaded or opened from a link.
+
+To host TalkCS on a server, the same JAR is started there with the environment
+variables set; \code{APP\_BASE\_URL} must contain the public address of the
+installation. For Nixpacks-based hosting platforms~\cite{nixpacks},
+\code{backend/nixpacks.toml} contains the build and start commands.
+
+\FloatBarrier
+\input{chapters/testing}
