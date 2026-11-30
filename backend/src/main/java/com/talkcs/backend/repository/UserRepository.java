@@ -41,4 +41,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Modifying(flushAutomatically = true)
     @Query(value = "UPDATE users SET reputation = reputation + :delta WHERE id = :userId", nativeQuery = true)
     int adjustReputation(@Param("userId") Long userId, @Param("delta") int delta);
+
+    /** The stored reputation; loaded User entities keep their old value after adjustReputation. */
+    @Query("SELECT u.reputation FROM User u WHERE u.id = :userId")
+    int findReputationById(@Param("userId") Long userId);
 }

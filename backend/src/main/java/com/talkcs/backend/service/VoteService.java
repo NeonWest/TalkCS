@@ -40,6 +40,7 @@ public class VoteService {
         int delta = applyVote(voteRepository.findByVoterIdAndPostId(voter.getId(), postId), value,
             v -> v.voter(voter).post(post));
         adjustReputation(author, post.getCategory(), delta);
+        badgeService.checkAndAwardBadges(author);
         badgeService.checkExpertiseBadges(author, post.getCategory());
     }
 
@@ -57,6 +58,7 @@ public class VoteService {
         int delta = applyVote(voteRepository.findByVoterIdAndCommentId(voter.getId(), commentId), value,
             v -> v.voter(voter).comment(comment));
         adjustReputation(author, category, delta);
+        badgeService.checkAndAwardBadges(author);
         badgeService.checkExpertiseBadges(author, category);
     }
 
@@ -73,6 +75,7 @@ public class VoteService {
         int delta = applyVote(voteRepository.findByVoterIdAndResourceId(voter.getId(), resourceId), value,
             v -> v.voter(voter).resource(resource));
         if (delta != 0) userRepository.adjustReputation(resource.getUploader().getId(), delta);
+        badgeService.checkAndAwardBadges(resource.getUploader());
     }
 
     private User currentUser() {

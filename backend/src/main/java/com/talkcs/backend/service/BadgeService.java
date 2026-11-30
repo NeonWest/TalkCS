@@ -22,7 +22,7 @@ public class BadgeService {
     public void checkAndAwardBadges(User user) {
         int postCount = (int) postRepository.countByAuthorId(user.getId());
         int commentCount = (int) commentRepository.countByAuthorId(user.getId());
-        int rep = user.getReputation();
+        int rep = userRepository.findReputationById(user.getId());
 
         // Post milestones
         if (postCount >= 1)   tryAward(user, "First Post",    "Made your first post",       "post1",    BadgeType.MILESTONE);
