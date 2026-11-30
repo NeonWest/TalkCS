@@ -1,5 +1,7 @@
 package com.talkcs.backend.service;
 
+import com.resend.Resend;
+import com.resend.services.emails.model.CreateEmailOptions;
 import com.talkcs.backend.model.Notification;
 import com.talkcs.backend.model.User;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +11,8 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
 
 class EmailServiceTests {
 
@@ -42,6 +46,53 @@ class EmailServiceTests {
         String html = emailService.buildDigestHtml(List.of(n1, n2));
         assertThat(html).contains("m1").contains("m2");
         assertThat(html).contains("2 unread");
+    }
+
+    @Test
+    void buildNotificationHtml_escapesMessageAndLink() {
+        String html = emailService.buildNotificationHtml(
+            "<img src=x onerror=alert(1)> & \"quotes\"", "/post/1'><script>alert(1)</script>");
+        assertThat(html).doesNotContain("<img").doesNotContain("<script>");
+        assertThat(html).contains("&lt;img src=x onerror=alert(1)&gt; &amp; &quot;quotes&quot;");
+        // the single quote must not break out of the href='...' attribute
+        assertThat(html).contains("href='http://localhost:5173/post/1&#39;&gt;&lt;script&gt;");
+    }
+
+    @Test
+    void buildDigestHtml_escapesMessagesAndLinks() {
+        Notification n = Notification.builder()
+            .message("<b>evil</b> mentioned you").link("/p/1' onclick='x").build();
+        String html = emailService.buildDigestHtml(List.of(n));
+        assertThat(html).doesNotContain("<b>evil</b>").contains("&lt;b&gt;evil&lt;/b&gt; mentioned you");
+        assertThat(html).doesNotContain("' onclick='").contains("/p/1&#39; onclick=&#39;x");
+    }
+
+    @Test
+    void buildDigestHtml_handlesNullMessage() {
+        Notification n = Notification.builder().link("/p/1").build();
+        assertThat(emailService.buildDigestHtml(List.of(n))).doesNotContain("null");
+    }
+
+    @Test
+    void sendNotificationEmail_skipsOptedOutRecipient() throws Exception {
+        Resend resend = mock(Resend.class, RETURNS_DEEP_STUBS);
+        ReflectionTestUtils.setField(emailService, "resend", resend);
+        User u = User.builder().email("u@t.com").emailNotificationsEnabled(false).build();
+
+        emailService.sendNotificationEmail(u, "subj", "<p/>");
+
+        verify(resend.emails(), never()).send(any(CreateEmailOptions.class));
+    }
+
+    @Test
+    void sendTransactionalEmail_ignoresOptOut() throws Exception {
+        Resend resend = mock(Resend.class, RETURNS_DEEP_STUBS);
+        ReflectionTestUtils.setField(emailService, "resend", resend);
+        User u = User.builder().email("u@t.com").emailNotificationsEnabled(false).build();
+
+        emailService.sendTransactionalEmail(u, "Reset", "<p/>");
+
+        verify(resend.emails()).send(any(CreateEmailOptions.class));
     }
 
     @Test

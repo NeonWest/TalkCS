@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -30,7 +31,7 @@ public class PasswordResetService {
     @Transactional
     public void requestReset(String email) {
         // Silently do nothing if email not found (don't reveal user existence)
-        var userOpt = userRepository.findByEmail(email);
+        var userOpt = userRepository.findByEmailNormalized(email);
         if (userOpt.isEmpty()) {
             return;
         }
@@ -54,9 +55,16 @@ public class PasswordResetService {
 
         // Send email
         String resetLink = baseUrl + "/reset-password?token=" + token;
-        String emailBody = "Click the link below to reset your TalkCS password:\n\n" + resetLink;
+        String safeLink = HtmlUtils.htmlEscape(resetLink);
+        String emailBody = "<div style='font-family:sans-serif;max-width:600px'>"
+                + "<h2 style='color:#ea580c'>TalkCS</h2>"
+                + "<p>Click the link below to reset your TalkCS password. It expires in 1 hour.</p>"
+                + "<p><a href='" + safeLink + "' style='color:#ea580c'>" + safeLink + "</a></p>"
+                + "<p>If you did not request this, you can ignore this email.</p>"
+                + "</div>";
         try {
-            emailService.sendNotificationEmail(
+            // Transactional email: sent even if the user turned notification emails off
+            emailService.sendTransactionalEmail(
                     user,
                     "Reset your TalkCS password",
                     emailBody

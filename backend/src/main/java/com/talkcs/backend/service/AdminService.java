@@ -11,6 +11,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,6 +29,7 @@ public class AdminService {
     private final CommentRepository commentRepository;
     private final ResourceRepository resourceRepository;
     private final SiteConfigRepository siteConfigRepository;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
 
     public AdminStatsResponse getStats() {
         LocalDateTime weekAgo = LocalDateTime.now().minusDays(7);
@@ -82,6 +86,11 @@ public class AdminService {
             throw new RuntimeException("Invalid role: " + role);
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new RuntimeException("User not found"));
+        if (!"ADMIN".equals(role)) {
+            if (isCurrentUser(user))
+                throw new AccessDeniedException("You cannot remove your own admin role");
+            ensureNotLastAdmin(user);
+        }
         user.setRole(role);
         userRepository.save(user);
         return UserAdminResponse.builder()
@@ -100,6 +109,11 @@ public class AdminService {
     public void deleteUser(Long userId) {
         User user = userRepository.findById(userId)
             .orElseThrow(() -> new RuntimeException("User not found"));
+        if (isCurrentUser(user))
+            throw new AccessDeniedException("You cannot delete your own account");
+        ensureNotLastAdmin(user);
+        // Outstanding reset tokens would let someone take over the anonymized account
+        passwordResetTokenRepository.deleteByUser(user);
         user.setUsername("deleted_user_" + userId);
         user.setEmail("deleted_" + userId + "@deleted.invalid");
         user.setPassword("");
@@ -107,6 +121,19 @@ public class AdminService {
         user.setAvatarUrl(null);
         user.setRole("STUDENT");
         userRepository.save(user);
+    }
+
+    private boolean isCurrentUser(User user) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || auth.getName() == null) return false;
+        return userRepository.findByEmail(auth.getName())
+            .map(me -> me.getId().equals(user.getId()))
+            .orElse(false);
+    }
+
+    private void ensureNotLastAdmin(User user) {
+        if ("ADMIN".equals(user.getRole()) && userRepository.countByRole("ADMIN") <= 1)
+            throw new RuntimeException("Cannot remove the last admin");
     }
 
     public SiteConfigResponse getConfig() {

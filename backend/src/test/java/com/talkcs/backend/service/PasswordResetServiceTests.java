@@ -6,6 +6,7 @@ import com.talkcs.backend.repository.PasswordResetTokenRepository;
 import com.talkcs.backend.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -31,36 +32,60 @@ class PasswordResetServiceTests {
 
     @Test
     void requestReset_silentlyIgnoresUnknownEmail() {
-        when(userRepository.findByEmail("ghost@t.com")).thenReturn(Optional.empty());
+        when(userRepository.findByEmailNormalized("ghost@t.com")).thenReturn(Optional.empty());
 
         passwordResetService.requestReset("ghost@t.com");
 
         verify(tokenRepository, never()).save(any());
-        verify(emailService, never()).sendNotificationEmail(any(), any(), any());
+        verify(emailService, never()).sendTransactionalEmail(any(), any(), any());
     }
 
     @Test
     void requestReset_savesTokenAndSendsEmail() {
         User u = User.builder().id(1L).email("u@t.com").username("u").build();
-        when(userRepository.findByEmail("u@t.com")).thenReturn(Optional.of(u));
+        when(userRepository.findByEmailNormalized("u@t.com")).thenReturn(Optional.of(u));
 
         passwordResetService.requestReset("u@t.com");
 
         verify(tokenRepository).deleteByUser(u);
         verify(tokenRepository).save(any(PasswordResetToken.class));
-        verify(emailService).sendNotificationEmail(eq(u), any(), any());
+        verify(emailService).sendTransactionalEmail(eq(u), any(), any());
     }
 
     @Test
     void requestReset_buildsLinkFromConfiguredBaseUrl() {
         ReflectionTestUtils.setField(passwordResetService, "baseUrl", "https://talkcs.example.org");
         User u = User.builder().id(1L).email("u@t.com").username("u").build();
-        when(userRepository.findByEmail("u@t.com")).thenReturn(Optional.of(u));
+        when(userRepository.findByEmailNormalized("u@t.com")).thenReturn(Optional.of(u));
 
         passwordResetService.requestReset("u@t.com");
 
-        verify(emailService).sendNotificationEmail(eq(u), any(),
+        verify(emailService).sendTransactionalEmail(eq(u), any(),
             contains("https://talkcs.example.org/reset-password?token="));
+    }
+
+    @Test
+    void requestReset_sendsEvenWhenNotificationEmailsDisabled() {
+        User u = User.builder().id(1L).email("u@t.com").username("u").emailNotificationsEnabled(false).build();
+        when(userRepository.findByEmailNormalized("u@t.com")).thenReturn(Optional.of(u));
+
+        passwordResetService.requestReset("u@t.com");
+
+        verify(emailService).sendTransactionalEmail(eq(u), any(), any());
+        verify(emailService, never()).sendNotificationEmail(any(), any(), any());
+    }
+
+    @Test
+    void requestReset_bodyIsHtmlWithEscapedLink() {
+        ReflectionTestUtils.setField(passwordResetService, "baseUrl", "https://x.org/'><script>");
+        User u = User.builder().id(1L).email("u@t.com").username("u").build();
+        when(userRepository.findByEmailNormalized("u@t.com")).thenReturn(Optional.of(u));
+
+        passwordResetService.requestReset("u@t.com");
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(emailService).sendTransactionalEmail(eq(u), any(), body.capture());
+        assertThat(body.getValue()).contains("<a href='").doesNotContain("<script>").doesNotContain("\n");
     }
 
     @Test

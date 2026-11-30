@@ -10,6 +10,7 @@ import com.talkcs.backend.repository.PostRepository;
 import com.talkcs.backend.repository.UserRepository;
 import com.talkcs.backend.repository.VoteRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -23,10 +24,25 @@ public class SearchService {
     private final CommentRepository commentRepository;
     private final VoteRepository voteRepository;
 
-    public SearchResponse search(String keyword) {
+    static final int MIN_QUERY_LENGTH = 2;
+    static final int MAX_RESULTS = 20;
+
+    public SearchResponse search(String query) {
+        String keyword = query == null ? "" : query.trim();
+        // A blank or one-character query would match (almost) everything
+        if (keyword.length() < MIN_QUERY_LENGTH) {
+            return SearchResponse.builder()
+                .posts(List.of())
+                .categories(List.of())
+                .users(List.of())
+                .build();
+        }
+
+        // limit() before map() also bounds the per-row count queries
         List<PostResponse> posts = postRepository
             .findByTitleContainingIgnoreCaseOrBodyContainingIgnoreCase(keyword, keyword)
             .stream()
+            .limit(MAX_RESULTS)
             .map(post -> PostResponse.builder()
                 .id(post.getId())
                 .title(post.getTitle())
@@ -43,6 +59,7 @@ public class SearchService {
         List<CategoryResponse> categories = categoryRepository
             .findByNameContainingIgnoreCaseOrDescriptionContainingIgnoreCase(keyword, keyword)
             .stream()
+            .limit(MAX_RESULTS)
             .map(c -> CategoryResponse.builder()
                 .id(c.getId())
                 .name(c.getName())
@@ -52,7 +69,7 @@ public class SearchService {
             .toList();
 
         List<UserResponse> users = userRepository
-            .findByUsernameContainingIgnoreCase(keyword)
+            .findByUsernameContainingIgnoreCase(keyword, PageRequest.of(0, MAX_RESULTS))
             .stream()
             .map(u -> UserResponse.builder()
                 .id(u.getId())

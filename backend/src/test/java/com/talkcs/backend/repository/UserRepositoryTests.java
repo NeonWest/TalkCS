@@ -88,4 +88,40 @@ class UserRepositoryTests {
         assertThat(userRepository.existsByEmail("exists@example.com")).isTrue();
         assertThat(userRepository.existsByEmail("notfound@example.com")).isFalse();
     }
+
+    @Test
+    void duplicateEmail_violatesUniqueConstraint() {
+        userRepository.saveAndFlush(User.builder().username("one").email("dup@example.com").password("p").role("STUDENT").build());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> userRepository.saveAndFlush(
+                User.builder().username("two").email("dup@example.com").password("p").role("STUDENT").build()))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void duplicateUsername_violatesUniqueConstraint() {
+        userRepository.saveAndFlush(User.builder().username("same").email("a@example.com").password("p").role("STUDENT").build());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> userRepository.saveAndFlush(
+                User.builder().username("same").email("b@example.com").password("p").role("STUDENT").build()))
+            .isInstanceOf(org.springframework.dao.DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void findByEmailNormalized_matchesCaseInsensitively() {
+        userRepository.save(User.builder().username("mixed").email("Mixed@Example.com").password("p").role("STUDENT").build());
+
+        assertThat(userRepository.findByEmailNormalized("  mixed@EXAMPLE.com ")).isPresent();
+        assertThat(userRepository.existsByEmailIgnoreCase("MIXED@example.COM")).isTrue();
+        assertThat(userRepository.findByEmailNormalized("other@example.com")).isEmpty();
+        assertThat(userRepository.findByEmailNormalized(null)).isEmpty();
+    }
+
+    @Test
+    void countByRole_countsAdmins() {
+        userRepository.save(User.builder().username("a1").email("a1@example.com").password("p").role("ADMIN").build());
+        userRepository.save(User.builder().username("s1").email("s1@example.com").password("p").role("STUDENT").build());
+
+        assertThat(userRepository.countByRole("ADMIN")).isEqualTo(1L);
+    }
 }

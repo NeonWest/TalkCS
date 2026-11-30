@@ -6,7 +6,11 @@ import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.*;
 import com.talkcs.backend.dto.SiteConfigRequest;
 import com.talkcs.backend.dto.SiteConfigResponse;
+import com.talkcs.backend.testsupport.SecurityTestSupport;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.security.access.AccessDeniedException;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -31,7 +35,95 @@ class AdminServiceTests {
     @Mock private CommentRepository commentRepository;
     @Mock private ResourceRepository resourceRepository;
     @Mock private SiteConfigRepository siteConfigRepository;
+    @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
     @InjectMocks private AdminService adminService;
+
+    private final User admin = User.builder().id(99L).username("root").email("root@t.com").role("ADMIN").build();
+
+    @BeforeEach
+    void loginAsAdmin() {
+        SecurityTestSupport.setAuth(admin.getEmail(), "ADMIN");
+        lenient().when(userRepository.findByEmail(admin.getEmail())).thenReturn(Optional.of(admin));
+    }
+
+    @AfterEach
+    void clearAuth() {
+        SecurityTestSupport.clear();
+    }
+
+    @Test
+    void deleteUser_removesPasswordResetTokens() {
+        User u = User.builder().id(5L).username("real").email("real@t.com").role("STUDENT").build();
+        when(userRepository.findById(5L)).thenReturn(Optional.of(u));
+
+        adminService.deleteUser(5L);
+
+        verify(passwordResetTokenRepository).deleteByUser(u);
+    }
+
+    @Test
+    void deleteUser_refusesSelfDelete() {
+        when(userRepository.findById(99L)).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> adminService.deleteUser(99L)).isInstanceOf(AccessDeniedException.class);
+        verify(userRepository, never()).save(any());
+        verify(passwordResetTokenRepository, never()).deleteByUser(any());
+    }
+
+    @Test
+    void deleteUser_refusesLastAdmin() {
+        // e.g. no authenticated admin in context (self-check can't fire) but target is the only admin
+        SecurityTestSupport.clear();
+        User other = User.builder().id(6L).username("adm").email("adm@t.com").role("ADMIN").build();
+        when(userRepository.findById(6L)).thenReturn(Optional.of(other));
+        when(userRepository.countByRole("ADMIN")).thenReturn(1L);
+
+        assertThatThrownBy(() -> adminService.deleteUser(6L)).hasMessage("Cannot remove the last admin");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteUser_allowsDeletingAnotherAdminWhenOthersRemain() {
+        User other = User.builder().id(6L).username("adm").email("adm@t.com").role("ADMIN").build();
+        when(userRepository.findById(6L)).thenReturn(Optional.of(other));
+        when(userRepository.countByRole("ADMIN")).thenReturn(2L);
+
+        adminService.deleteUser(6L);
+
+        assertThat(other.getRole()).isEqualTo("STUDENT");
+        verify(userRepository).save(other);
+    }
+
+    @Test
+    void setRole_refusesSelfDemotion() {
+        when(userRepository.findById(99L)).thenReturn(Optional.of(admin));
+
+        assertThatThrownBy(() -> adminService.setRole(99L, "STUDENT")).isInstanceOf(AccessDeniedException.class);
+        assertThat(admin.getRole()).isEqualTo("ADMIN");
+        verify(userRepository, never()).save(any());
+    }
+
+    @Test
+    void setRole_refusesDemotingLastAdmin() {
+        SecurityTestSupport.clear();
+        User other = User.builder().id(6L).username("adm").email("adm@t.com").role("ADMIN").build();
+        when(userRepository.findById(6L)).thenReturn(Optional.of(other));
+        when(userRepository.countByRole("ADMIN")).thenReturn(1L);
+
+        assertThatThrownBy(() -> adminService.setRole(6L, "PROFESSOR")).hasMessage("Cannot remove the last admin");
+        assertThat(other.getRole()).isEqualTo("ADMIN");
+    }
+
+    @Test
+    void setRole_allowsDemotingAnotherAdminWhenOthersRemain() {
+        User other = User.builder().id(6L).username("adm").email("adm@t.com").role("ADMIN").build();
+        when(userRepository.findById(6L)).thenReturn(Optional.of(other));
+        when(userRepository.countByRole("ADMIN")).thenReturn(2L);
+
+        adminService.setRole(6L, "PROFESSOR");
+
+        assertThat(other.getRole()).isEqualTo("PROFESSOR");
+    }
 
     @Test
     void getStats_aggregatesCounts() {
