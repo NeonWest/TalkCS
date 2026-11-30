@@ -95,7 +95,7 @@ public class ChatService {
         ChatConversation conv = convRepo.findById(conversationId)
                 .orElseThrow(() -> new RuntimeException("Conversation not found"));
 
-        if (!isParticipant(conv, sender)) throw new RuntimeException("Not a participant");
+        if (!isParticipant(conv, sender)) throw new AccessDeniedException("Not a participant");
 
         User recipient = conv.getUserA().getId().equals(sender.getId())
                 ? conv.getUserB() : conv.getUserA();

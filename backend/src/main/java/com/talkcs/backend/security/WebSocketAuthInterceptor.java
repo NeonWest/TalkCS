@@ -12,12 +12,16 @@ import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.stereotype.Component;
 
+import java.security.Principal;
 import java.util.List;
 
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class WebSocketAuthInterceptor implements ChannelInterceptor {
+
+    private static final String PRIVATE_TOPIC_PREFIX = "/topic/user/";
+    private static final String APP_PREFIX = "/app/";
 
     private final JwtUtils jwtUtils;
     private final UserRepository userRepository;
@@ -27,50 +31,74 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(message, StompHeaderAccessor.class);
         if (accessor == null) return message;
 
-        if (StompCommand.CONNECT.equals(accessor.getCommand())) {
-            log.info("WebSocket CONNECT command received");
-            String authHeader = accessor.getFirstNativeHeader("Authorization");
-            if (authHeader != null && authHeader.startsWith("Bearer ")) {
-                String token = authHeader.substring(7);
-                if (jwtUtils.validateToken(token)) {
-                    String email = jwtUtils.getUserNameFromToken(token);
-                    userRepository.findByEmail(email).ifPresent(user -> {
-                        log.info("Setting principal for WebSocket session: {}", user.getEmail());
-                        accessor.setUser(new UsernamePasswordAuthenticationToken(
-                                user.getEmail(), null, List.of()));
-                    });
-                }
-            }
-        } else if (StompCommand.SUBSCRIBE.equals(accessor.getCommand())) {
-            String destination = accessor.getDestination();
-            if (destination != null && destination.startsWith("/topic/user/")) {
-                // Extract ID from /topic/user/{id}/messages
-                try {
-                    String[] parts = destination.split("/");
-                    if (parts.length >= 4) {
-                        String targetUserId = parts[3];
-                        String userEmail = accessor.getUser() != null ? accessor.getUser().getName() : null;
-                        
-                        if (userEmail != null) {
-                            boolean authorized = userRepository.findByEmail(userEmail)
-                                    .map(user -> String.valueOf(user.getId()).equals(targetUserId))
-                                    .orElse(false);
-                            
-                            if (!authorized) {
-                                log.warn("Unauthorized subscription attempt by {} to {}", userEmail, destination);
-                                throw new RuntimeException("Unauthorized subscription");
-                            }
-                            log.info("Authorized subscription for {} to {}", userEmail, destination);
-                        } else {
-                            throw new RuntimeException("Unauthenticated subscription attempt");
-                        }
-                    }
-                } catch (Exception e) {
-                    log.error("Subscription error: {}", e.getMessage());
-                    return null; // Block the message
-                }
-            }
+        StompCommand command = accessor.getCommand();
+        if (StompCommand.CONNECT.equals(command)) {
+            authenticate(accessor);
+            return message;
+        }
+        if (StompCommand.SUBSCRIBE.equals(command)) {
+            return isSubscriptionAllowed(accessor) ? message : null;
+        }
+        if (StompCommand.SEND.equals(command)) {
+            return isSendAllowed(accessor) ? message : null;
         }
         return message;
+    }
+
+    private void authenticate(StompHeaderAccessor accessor) {
+        String authHeader = accessor.getFirstNativeHeader("Authorization");
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) return;
+        String token = authHeader.substring(7);
+        if (!jwtUtils.validateToken(token)) return;
+        String email = jwtUtils.getUserNameFromToken(token);
+        userRepository.findByEmail(email).ifPresent(user ->
+                accessor.setUser(new UsernamePasswordAuthenticationToken(user.getEmail(), null, List.of())));
+    }
+
+    private boolean isSubscriptionAllowed(StompHeaderAccessor accessor) {
+        String destination = accessor.getDestination();
+        if (destination == null) return false;
+        // The simple broker matches subscriptions as Ant patterns, so a wildcard
+        // (or other pattern syntax) would let a client listen to every user's topic.
+        if (destination.contains("*") || destination.contains("?") || destination.contains("{")) {
+            log.warn("Rejected pattern subscription to {}", destination);
+            return false;
+        }
+        if (!destination.startsWith(PRIVATE_TOPIC_PREFIX)) return true;
+
+        String email = principalName(accessor);
+        if (email == null) {
+            log.warn("Unauthenticated subscription attempt to {}", destination);
+            return false;
+        }
+        // /topic/user/{id}/... -> ["", "topic", "user", "{id}", ...]
+        String[] parts = destination.split("/");
+        if (parts.length < 4 || parts[3].isEmpty()) return false;
+        String targetUserId = parts[3];
+        boolean authorized = userRepository.findByEmail(email)
+                .map(user -> String.valueOf(user.getId()).equals(targetUserId))
+                .orElse(false);
+        if (!authorized) {
+            log.warn("Unauthorized subscription attempt by {} to {}", email, destination);
+        }
+        return authorized;
+    }
+
+    private boolean isSendAllowed(StompHeaderAccessor accessor) {
+        String destination = accessor.getDestination();
+        if (destination == null || !destination.startsWith(APP_PREFIX)) {
+            log.warn("Rejected SEND to {}", destination);
+            return false;
+        }
+        if (principalName(accessor) == null) {
+            log.warn("Rejected unauthenticated SEND to {}", destination);
+            return false;
+        }
+        return true;
+    }
+
+    private static String principalName(StompHeaderAccessor accessor) {
+        Principal user = accessor.getUser();
+        return user != null ? user.getName() : null;
     }
 }

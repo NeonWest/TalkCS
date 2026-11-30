@@ -150,7 +150,10 @@ class ChatServiceTests {
         when(convRepo.findById(10L)).thenReturn(Optional.of(conv));
 
         assertThatThrownBy(() -> chatService.sendMessage(10L, sender, "hi"))
+            .isInstanceOf(AccessDeniedException.class)
             .hasMessage("Not a participant");
+        verify(msgRepo, never()).save(any());
+        verify(messagingTemplate, never()).convertAndSend(anyString(), any(Object.class));
     }
 
     @Test

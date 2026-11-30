@@ -20,6 +20,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /** CONNECT frames are authenticated with the JWT; private topics only accept their owner. */
@@ -110,5 +111,58 @@ class WebSocketAuthInterceptorTests {
             frame(StompCommand.SUBSCRIBE, null, null, "/topic/post/5"), channel);
 
         assertThat(out).isNotNull();
+    }
+
+    @Test
+    void subscribe_withWildcardDestination_isBlocked_evenWhenAuthenticated() {
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, principal("me@t.com"), "/topic/user/*/messages"), channel)).isNull();
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, principal("me@t.com"), "/topic/user/**"), channel)).isNull();
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, null, "/topic/**"), channel)).isNull();
+        verifyNoInteractions(userRepository);
+    }
+
+    @Test
+    void subscribe_toPrivateTopicPrefixWithoutId_isBlocked() {
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, principal("me@t.com"), "/topic/user/"), channel)).isNull();
+    }
+
+    @Test
+    void subscribe_toPrivateTopic_byUnknownPrincipal_isBlocked() {
+        when(userRepository.findByEmail("ghost@t.com")).thenReturn(Optional.empty());
+
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, principal("ghost@t.com"), "/topic/user/1/messages"), channel)).isNull();
+    }
+
+    @Test
+    void send_toAppDestination_withAuthentication_isAllowed() {
+        Message<?> out = interceptor.preSend(
+            frame(StompCommand.SEND, null, principal("me@t.com"), "/app/chat.send"), channel);
+
+        assertThat(out).isNotNull();
+    }
+
+    @Test
+    void send_toAppDestination_withoutAuthentication_isBlocked() {
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SEND, null, null, "/app/chat.send"), channel)).isNull();
+    }
+
+    @Test
+    void send_directlyToBrokerTopic_isBlocked_evenWhenAuthenticated() {
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SEND, null, principal("me@t.com"), "/topic/user/2/messages"), channel)).isNull();
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SEND, null, principal("me@t.com"), "/topic/post/5"), channel)).isNull();
+    }
+
+    @Test
+    void send_withoutDestination_isBlocked() {
+        assertThat(interceptor.preSend(
+            frame(StompCommand.SEND, null, principal("me@t.com"), null), channel)).isNull();
     }
 }

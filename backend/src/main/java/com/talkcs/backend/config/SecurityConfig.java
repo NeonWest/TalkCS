@@ -58,12 +58,20 @@ public class SecurityConfig {
             )
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/auth/**", "/api/search/**", "/api/resources/*/download", "/ws/**").permitAll()
+                // Literal /api/users paths that would otherwise match the public
+                // /api/users/{username} rule below
+                .requestMatchers(
+                    org.springframework.http.HttpMethod.GET,
+                    "/api/users/me",
+                    "/api/users/search"
+                ).authenticated()
                 // Specific public endpoints for users
                 .requestMatchers(
-                    org.springframework.http.HttpMethod.GET, 
-                    "/api/users/{username}", 
-                    "/api/users/{username}/posts", 
-                    "/api/users/{username}/avatar", 
+                    org.springframework.http.HttpMethod.GET,
+                    "/api/users/{username}",
+                    "/api/users/{username}/posts",
+                    "/api/users/{username}/avatar",
+                    "/api/users/{username}/badges",
                     "/api/users/leaderboard"
                 ).permitAll()
                 .requestMatchers("/api/**").authenticated()
