@@ -7,6 +7,8 @@ import com.talkcs.backend.testsupport.MethodSecurityTestConfig;
 import com.talkcs.backend.testsupport.SecurityTestSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import com.talkcs.backend.dto.CalendarEventProposalResponse;
+import org.springframework.http.MediaType;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -78,5 +80,23 @@ class CalendarControllerTests {
     @WithMockUser(roles = "STUDENT")
     void getPendingProposals_returns403ForStudent() throws Exception {
         mockMvc.perform(get("/api/calendar/proposals")).andExpect(status().isForbidden());
+    }
+
+    @Test
+    void rejectProposal_withNote_passesTheNote() throws Exception {
+        SecurityTestSupport.setAuth("prof@t.com", "PROFESSOR");
+        when(calendarService.rejectProposal(eq(7L), any())).thenReturn(new CalendarEventProposalResponse());
+        mockMvc.perform(put("/api/calendar/proposals/7/reject")
+                .contentType(MediaType.APPLICATION_JSON).content("{\"adminNote\": \"Duplicate event\"}"))
+            .andExpect(status().isOk());
+        verify(calendarService).rejectProposal(7L, "Duplicate event");
+    }
+
+    @Test
+    void rejectProposal_withoutBody_hasNoNote() throws Exception {
+        SecurityTestSupport.setAuth("prof@t.com", "PROFESSOR");
+        when(calendarService.rejectProposal(eq(8L), any())).thenReturn(new CalendarEventProposalResponse());
+        mockMvc.perform(put("/api/calendar/proposals/8/reject")).andExpect(status().isOk());
+        verify(calendarService).rejectProposal(8L, null);
     }
 }

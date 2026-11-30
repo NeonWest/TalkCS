@@ -1,0 +1,114 @@
+package com.talkcs.backend.security;
+
+import com.talkcs.backend.model.User;
+import com.talkcs.backend.repository.UserRepository;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
+import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
+import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+
+import java.security.Principal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/** CONNECT frames are authenticated with the JWT; private topics only accept their owner. */
+@ExtendWith(MockitoExtension.class)
+class WebSocketAuthInterceptorTests {
+
+    @Mock private JwtUtils jwtUtils;
+    @Mock private UserRepository userRepository;
+    @InjectMocks private WebSocketAuthInterceptor interceptor;
+
+    private final MessageChannel channel = mock(MessageChannel.class);
+
+    private Message<byte[]> frame(StompCommand command, String authHeader, Principal user, String destination) {
+        StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
+        if (authHeader != null) accessor.addNativeHeader("Authorization", authHeader);
+        if (user != null) accessor.setUser(user);
+        if (destination != null) accessor.setDestination(destination);
+        accessor.setLeaveMutable(true);
+        return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
+    }
+
+    private Principal userOf(Message<?> message) {
+        return StompHeaderAccessor.wrap(message).getUser();
+    }
+
+    private Principal principal(String email) {
+        return new UsernamePasswordAuthenticationToken(email, null, List.of());
+    }
+
+    @Test
+    void connect_withValidToken_setsThePrincipal() {
+        when(jwtUtils.validateToken("good")).thenReturn(true);
+        when(jwtUtils.getUserNameFromToken("good")).thenReturn("me@t.com");
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(User.builder().id(1L).email("me@t.com").build()));
+
+        Message<?> out = interceptor.preSend(frame(StompCommand.CONNECT, "Bearer good", null, null), channel);
+
+        assertThat(userOf(out)).isNotNull();
+        assertThat(userOf(out).getName()).isEqualTo("me@t.com");
+    }
+
+    @Test
+    void connect_withInvalidToken_staysAnonymous() {
+        when(jwtUtils.validateToken("bad")).thenReturn(false);
+
+        Message<?> out = interceptor.preSend(frame(StompCommand.CONNECT, "Bearer bad", null, null), channel);
+
+        assertThat(userOf(out)).isNull();
+    }
+
+    @Test
+    void connect_withoutToken_staysAnonymous() {
+        Message<?> out = interceptor.preSend(frame(StompCommand.CONNECT, null, null, null), channel);
+        assertThat(userOf(out)).isNull();
+    }
+
+    @Test
+    void subscribe_toOwnPrivateTopic_isAllowed() {
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(User.builder().id(1L).email("me@t.com").build()));
+
+        Message<?> out = interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, principal("me@t.com"), "/topic/user/1/messages"), channel);
+
+        assertThat(out).isNotNull();
+    }
+
+    @Test
+    void subscribe_toAnotherUsersPrivateTopic_isBlocked() {
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(User.builder().id(1L).email("me@t.com").build()));
+
+        Message<?> out = interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, principal("me@t.com"), "/topic/user/2/messages"), channel);
+
+        assertThat(out).isNull();
+    }
+
+    @Test
+    void subscribe_toPrivateTopic_withoutAuthentication_isBlocked() {
+        Message<?> out = interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, null, "/topic/user/1/messages"), channel);
+
+        assertThat(out).isNull();
+    }
+
+    @Test
+    void subscribe_toPublicTopic_isAllowed() {
+        Message<?> out = interceptor.preSend(
+            frame(StompCommand.SUBSCRIBE, null, null, "/topic/post/5"), channel);
+
+        assertThat(out).isNotNull();
+    }
+}

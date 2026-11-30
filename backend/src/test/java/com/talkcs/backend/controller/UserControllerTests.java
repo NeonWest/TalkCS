@@ -6,6 +6,9 @@ import com.talkcs.backend.security.JwtAuthFilter;
 import com.talkcs.backend.security.JwtUtils;
 import com.talkcs.backend.service.PostService;
 import com.talkcs.backend.service.UserService;
+import org.junit.jupiter.api.io.TempDir;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -87,5 +90,41 @@ class UserControllerTests {
     void getCurrentUser_returns200() throws Exception {
         when(userservice.getCurrentUserProfile()).thenReturn(UserResponse.builder().username("me").build());
         mockMvc.perform(get("/api/users/me")).andExpect(status().isOk());
+    }
+
+    @TempDir Path avatarDir;
+
+    @Test
+    void avatar_png_isServedAsPng() throws Exception {
+        Path file = Files.write(avatarDir.resolve("a.png"), new byte[]{1, 2, 3});
+        when(userservice.getAvatarPath("alice")).thenReturn(file);
+
+        mockMvc.perform(get("/api/users/alice/avatar"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "image/png"));
+    }
+
+    @Test
+    void avatar_otherImage_isServedAsJpeg() throws Exception {
+        Path file = Files.write(avatarDir.resolve("a.jpg"), new byte[]{1, 2, 3});
+        when(userservice.getAvatarPath("bob")).thenReturn(file);
+
+        mockMvc.perform(get("/api/users/bob/avatar"))
+            .andExpect(status().isOk())
+            .andExpect(header().string("Content-Type", "image/jpeg"));
+    }
+
+    @Test
+    void avatar_missingFile_returns404() throws Exception {
+        when(userservice.getAvatarPath("carol")).thenReturn(avatarDir.resolve("none.png"));
+
+        mockMvc.perform(get("/api/users/carol/avatar")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void avatar_unknownUser_returns404() throws Exception {
+        when(userservice.getAvatarPath("ghost")).thenThrow(new RuntimeException("User not found"));
+
+        mockMvc.perform(get("/api/users/ghost/avatar")).andExpect(status().isNotFound());
     }
 }
