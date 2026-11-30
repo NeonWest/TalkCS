@@ -11,7 +11,7 @@ import java.util.Optional;
 public interface PendingRegistrationRepository extends JpaRepository<PendingRegistration, Long> {
     Optional<PendingRegistration> findByToken(String token);
 
-    List<PendingRegistration> findByEmail(String email);
+    List<PendingRegistration> findByEmailOrderByCreatedAtDesc(String email);
 
     Optional<PendingRegistration> findFirstByEmailOrderByCreatedAtDesc(String email);
 

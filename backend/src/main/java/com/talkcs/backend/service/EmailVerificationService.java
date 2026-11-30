@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
@@ -28,6 +29,9 @@ import java.util.UUID;
 public class EmailVerificationService {
 
     static final int VALID_HOURS = 24;
+    /** Limits on one address, against flooding it with emails or piling up attempts. */
+    static final int MAX_PENDING_PER_EMAIL = 3;
+    static final int EMAIL_COOLDOWN_SECONDS = 60;
     static final String INVALID_LINK = "Invalid or expired verification link";
 
     private final PendingRegistrationRepository pendingRepository;
@@ -42,10 +46,21 @@ public class EmailVerificationService {
     @Value("${app.mail.log-links:false}")
     private boolean logLinks;
 
-    /** Stores a pending registration and emails its confirmation link. */
+    /**
+     * Stores a pending registration and emails its confirmation link. At most one email per
+     * minute goes to an address, and only the newest few attempts per address are kept.
+     */
     @Transactional
     public void startRegistration(String username, String email, String passwordHash) {
         LocalDateTime now = LocalDateTime.now();
+        List<PendingRegistration> earlier = pendingRepository.findByEmailOrderByCreatedAtDesc(email);
+        if (!earlier.isEmpty() && recentlySent(earlier.get(0), now)) {
+            throw new RuntimeException("A confirmation email was just sent to this address. Please wait a minute.");
+        }
+        // Keep room for the new attempt: drop the oldest ones beyond the limit
+        if (earlier.size() >= MAX_PENDING_PER_EMAIL) {
+            pendingRepository.deleteAll(earlier.subList(MAX_PENDING_PER_EMAIL - 1, earlier.size()));
+        }
         PendingRegistration pending = pendingRepository.save(PendingRegistration.builder()
                 .token(UUID.randomUUID().toString())
                 .username(username)
@@ -64,7 +79,9 @@ public class EmailVerificationService {
     @Transactional
     public void resendVerification(String email) {
         if (email == null || email.isBlank()) return;
-        pendingRepository.findFirstByEmailOrderByCreatedAtDesc(normalize(email)).ifPresent(pending -> {
+        pendingRepository.findFirstByEmailOrderByCreatedAtDesc(normalize(email))
+                .filter(pending -> !recentlySent(pending, LocalDateTime.now()))
+                .ifPresent(pending -> {
             pending.setToken(UUID.randomUUID().toString());
             pending.setExpiresAt(LocalDateTime.now().plusHours(VALID_HOURS));
             sendLink(pendingRepository.save(pending));
@@ -75,7 +92,9 @@ public class EmailVerificationService {
     public boolean isPending(String email, String password) {
         if (email == null || password == null) return false;
         LocalDateTime now = LocalDateTime.now();
-        return pendingRepository.findByEmail(normalize(email)).stream()
+        // Bounded by MAX_PENDING_PER_EMAIL, so a login costs at most a few password checks
+        return pendingRepository.findByEmailOrderByCreatedAtDesc(normalize(email)).stream()
+                .limit(MAX_PENDING_PER_EMAIL)
                 .anyMatch(p -> p.getExpiresAt().isAfter(now) && passwordEncoder.matches(password, p.getPasswordHash()));
     }
 
@@ -127,7 +146,14 @@ public class EmailVerificationService {
         if (removed > 0) log.info("Removed {} expired pending registrations", removed);
     }
 
+    private static boolean recentlySent(PendingRegistration pending, LocalDateTime now) {
+        return pending.getLastSentAt() != null
+                && pending.getLastSentAt().isAfter(now.minusSeconds(EMAIL_COOLDOWN_SECONDS));
+    }
+
     private void sendLink(PendingRegistration pending) {
+        pending.setLastSentAt(LocalDateTime.now());
+        pendingRepository.save(pending);
         String link = baseUrl + "/verify-email?token=" + pending.getToken();
         if (logLinks) {
             log.info("Email verification link for {}: {}", pending.getEmail(), link);

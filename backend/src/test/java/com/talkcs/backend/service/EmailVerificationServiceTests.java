@@ -52,8 +52,9 @@ class EmailVerificationServiceTests {
         service.startRegistration("newuser", "new@test.com", "ENC");
 
         ArgumentCaptor<PendingRegistration> saved = ArgumentCaptor.forClass(PendingRegistration.class);
-        verify(pendingRepository).save(saved.capture());
+        verify(pendingRepository, atLeastOnce()).save(saved.capture());
         PendingRegistration p = saved.getValue();
+        assertThat(p.getLastSentAt()).isNotNull();
         assertThat(p.getUsername()).isEqualTo("newuser");
         assertThat(p.getPasswordHash()).isEqualTo("ENC");
         assertThat(p.getExpiresAt()).isAfter(LocalDateTime.now().plusHours(23));
@@ -159,7 +160,7 @@ class EmailVerificationServiceTests {
     @Test
     void isPending_matchesOnlyUnexpiredRegistrationWithThePassword() {
         PendingRegistration live = pending("a", LocalDateTime.now().plusHours(1));
-        when(pendingRepository.findByEmail("new@test.com")).thenReturn(List.of(live));
+        when(pendingRepository.findByEmailOrderByCreatedAtDesc("new@test.com")).thenReturn(List.of(live));
         when(passwordEncoder.matches("Password1!", "ENC")).thenReturn(true);
         when(passwordEncoder.matches("wrong", "ENC")).thenReturn(false);
 
@@ -171,5 +172,42 @@ class EmailVerificationServiceTests {
     void removeExpired_deletesOldPendingRegistrations() {
         service.removeExpired();
         verify(pendingRepository).deleteByExpiresAtBefore(any(LocalDateTime.class));
+    }
+
+    @Test
+    void startRegistration_refusesAnotherEmailWithinAMinute() {
+        PendingRegistration recent = pending("a", LocalDateTime.now().plusHours(1));
+        recent.setLastSentAt(LocalDateTime.now().minusSeconds(10));
+        when(pendingRepository.findByEmailOrderByCreatedAtDesc("new@test.com")).thenReturn(List.of(recent));
+
+        assertThatThrownBy(() -> service.startRegistration("other", "new@test.com", "ENC"))
+            .hasMessageContaining("Please wait a minute");
+        verifyNoInteractions(emailService);
+    }
+
+    @Test
+    void startRegistration_keepsOnlyTheNewestAttemptsPerEmail() {
+        LocalDateTime old = LocalDateTime.now().minusMinutes(10);
+        PendingRegistration p1 = pending("p1", old.plusHours(24)), p2 = pending("p2", old.plusHours(24)), p3 = pending("p3", old.plusHours(24));
+        for (PendingRegistration p : List.of(p1, p2, p3)) p.setLastSentAt(old);
+        when(pendingRepository.findByEmailOrderByCreatedAtDesc("new@test.com")).thenReturn(List.of(p1, p2, p3));
+        when(pendingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.startRegistration("newuser", "new@test.com", "ENC");
+
+        // newest-first list: the oldest attempt (p3) makes room for the new one
+        verify(pendingRepository).deleteAll(List.of(p3));
+    }
+
+    @Test
+    void resend_isSilentWithinAMinuteOfTheLastEmail() {
+        PendingRegistration recent = pending("first", LocalDateTime.now().plusHours(1));
+        recent.setLastSentAt(LocalDateTime.now().minusSeconds(5));
+        when(pendingRepository.findFirstByEmailOrderByCreatedAtDesc("new@test.com")).thenReturn(Optional.of(recent));
+
+        service.resendVerification("new@test.com");
+
+        assertThat(recent.getToken()).isEqualTo("first");
+        verifyNoInteractions(emailService);
     }
 }

@@ -26,4 +26,6 @@ public class PendingRegistration {
     private LocalDateTime createdAt;
     @Column(nullable = false)
     private LocalDateTime expiresAt;
+    /** When the last confirmation email was sent; limits how often emails go to one address. */
+    private LocalDateTime lastSentAt;
 }
