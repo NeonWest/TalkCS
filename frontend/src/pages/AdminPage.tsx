@@ -154,7 +154,7 @@ export default function AdminPage() {
                 <div className="flex gap-1 mb-6 bg-background rounded-xl p-1 w-full sm:w-fit border border-border overflow-x-auto no-scrollbar whitespace-nowrap">
                     {tabs.map(t => (
                         <button key={t.key} onClick={() => switchTab(t.key)}
-                            className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition ${tab === t.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+                            className={`flex-1 sm:flex-none px-3 sm:px-4 py-2 rounded-lg text-sm font-medium transition ${tab === t.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
                             {t.label}
                         </button>
                     ))}
@@ -340,7 +340,7 @@ export default function AdminPage() {
                     <div className="space-y-4">
                         {editCat && (
                             <div className="fixed inset-0 bg-black/70 z-[110] flex items-center justify-center p-4 backdrop-blur-sm">
-                                <div className="bg-card rounded-2xl border border-border p-6 w-full max-w-md shadow-2xl animate-in zoom-in-95 duration-200">
+                                <div className="bg-card rounded-2xl border border-border p-6 w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-md shadow-2xl animate-in zoom-in-95 duration-200">
                                     <h2 className="text-lg font-bold text-foreground mb-4">Edit Category</h2>
                                     <div className="space-y-4">
                                         <div>

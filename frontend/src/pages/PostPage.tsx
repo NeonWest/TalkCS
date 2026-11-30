@@ -123,7 +123,7 @@ function CommentItem({
     };
 
     return (
-        <div className={`mt-3 ${depth > 0 
+        <div className={`mt-3 min-w-0 ${depth > 0 
             ? `${depth > 3 ? 'ml-2' : 'ml-2 sm:ml-6'} border-l border-border pl-3` 
             : `border-l-4 pl-3 ${isAccepted ? 'border-green-500 bg-green-500/5 rounded-r-lg' : 'border-primary'}`}`}>
             <div className="px-2 py-1">
@@ -132,11 +132,11 @@ function CommentItem({
                         <span>✓</span><span>Accepted Answer</span>
                     </div>
                 )}
-                <div className="flex items-center justify-between gap-2 mb-1">
-                    <div className="flex items-center gap-2">
+                <div className="flex items-start justify-between gap-2 mb-1">
+                    <div className="flex items-center gap-x-2 gap-y-0.5 flex-wrap min-w-0">
                         <button
                             onClick={() => onAuthorClick(comment.authorUsername)}
-                            className="text-base font-semibold text-foreground hover:text-foreground/70 transition"
+                            className="text-base font-semibold text-foreground hover:text-foreground/70 transition break-all text-left"
                         >
                             {comment.authorUsername}
                         </button>
@@ -147,7 +147,9 @@ function CommentItem({
                             <span className="px-1.5 py-0.5 bg-primary/15 text-primary rounded text-xs">{comment.authorLevel}</span>
                         )}
                         <span className="text-xs text-muted-foreground">· {new Date(comment.createdAt).toLocaleDateString()}</span>
-                        <div className="ml-2 flex items-center gap-1">
+                    </div>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                        <div className="flex items-center gap-1 mr-1">
                             <button
                                 onClick={() => void handleVote(1)}
                                 disabled={voting}
@@ -164,8 +166,6 @@ function CommentItem({
                                 ▼
                             </button>
                         </div>
-                    </div>
-                    <div className="flex items-center gap-0.5">
                         {isPostAuthor && depth === 0 && (
                             <Button
                                 size="icon"
@@ -264,7 +264,7 @@ function CommentItem({
                             onChange={e => setReplyBody(e.target.value)}
                             required
                             placeholder="Write a reply..."
-                            className="flex-1 bg-muted border border-border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                            className="flex-1 min-w-0 bg-muted border border-border rounded px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                         />
                         <button
                             type="submit"
@@ -730,7 +730,7 @@ function PostPageContent({ id }: { id: string | undefined }) {
             {/* Edit post modal */}
             {showEditPostModal && (
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm flex items-center justify-center z-50 p-4">
-                    <div className="bg-card text-foreground rounded-xl shadow-xl w-full max-w-lg p-6 border border-border animate-in zoom-in-95 duration-200">
+                    <div className="bg-card text-foreground rounded-xl shadow-xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-lg p-6 border border-border animate-in zoom-in-95 duration-200">
                         <h3 className="text-base font-semibold text-foreground mb-4">Edit Post</h3>
                         <form onSubmit={handleEditPost} className="space-y-3">
                             <div>

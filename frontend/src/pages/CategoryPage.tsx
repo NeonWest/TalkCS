@@ -330,7 +330,7 @@ export default function CategoryPage() {
                                         >
                                             <div className="flex items-start justify-between gap-4">
                                                 <div className="flex-1 min-w-0">
-                                                    <p className="text-lg font-bold text-primary truncate mb-1">{post.title}</p>
+                                                    <p className="text-lg font-bold text-primary line-clamp-2 break-words mb-1">{post.title}</p>
                                                     {post.body && (
                                                         <p className="text-sm text-muted-foreground line-clamp-2">{stripMarkdown(post.body)}</p>
                                                     )}
@@ -431,7 +431,7 @@ export default function CategoryPage() {
                                     <div key={resource.id} className="bg-card rounded-xl shadow-sm border border-border p-4 sm:p-5">
                                         <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
                                             <div className="flex-1 min-w-0 w-full">
-                                                <p className="text-lg font-bold text-primary truncate mb-1">{resource.title}</p>
+                                                <p className="text-lg font-bold text-primary line-clamp-2 break-words mb-1">{resource.title}</p>
                                                 <p className="text-sm text-muted-foreground line-clamp-2">{resource.description}</p>
                                                 <div className="text-xs text-muted-foreground mt-3 flex items-center gap-2.5 flex-wrap">
                                                     <span className="font-bold text-foreground">{resource.uploaderUsername}</span>
@@ -519,7 +519,7 @@ export default function CategoryPage() {
 
             {editingPost && (
                 <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
-                    <div className="bg-card text-foreground rounded-xl shadow-xl w-full max-w-2xl p-6 border border-border">
+                    <div className="bg-card text-foreground rounded-xl shadow-xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-2xl p-6 border border-border">
                         <h3 className="text-lg font-semibold text-foreground mb-4">Edit Post</h3>
                         <form onSubmit={handleEdit} className="space-y-4">
                             <div>
@@ -595,7 +595,7 @@ export default function CategoryPage() {
 
             {showResourceModal && (
                 <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-50 p-4">
-                    <div className="bg-card text-foreground rounded-xl shadow-xl w-full max-w-2xl p-6 border border-border">
+                    <div className="bg-card text-foreground rounded-xl shadow-xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-2xl p-6 border border-border">
                         <h3 className="text-lg font-semibold text-foreground mb-4">Upload Resource</h3>
                         <form onSubmit={handleUploadResource} className="space-y-4">
                             <div>

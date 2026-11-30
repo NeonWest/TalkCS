@@ -201,26 +201,26 @@ export default function HomePage() {
                     </aside>
 
                     {/* Middle Column: Global Feed */}
-                    <section className="flex-1 min-w-0 space-y-8">
+                    <section className="flex-1 w-full min-w-0 space-y-8">
                         {/* Filters */}
                         <div className="flex items-center justify-between bg-card/30 p-1.5 rounded-[1.25rem] border border-border/50 backdrop-blur-sm">
                             <div className="flex items-center gap-1">
                                 <button
                                     onClick={() => setSortBy('newest')}
-                                    className={`flex items-center gap-2 px-6 py-2.5 rounded-[1rem] text-sm font-bold transition-all ${sortBy === 'newest' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:bg-accent'}`}
+                                    className={`flex items-center gap-2 px-4 sm:px-6 py-2.5 rounded-[1rem] text-sm font-bold transition-all ${sortBy === 'newest' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:bg-accent'}`}
                                 >
                                     <Clock size={16} />
                                     Newest
                                 </button>
                                 <button
                                     onClick={() => setSortBy('votes')}
-                                    className={`flex items-center gap-2 px-6 py-2.5 rounded-[1rem] text-sm font-bold transition-all ${sortBy === 'votes' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:bg-accent'}`}
+                                    className={`flex items-center gap-2 px-4 sm:px-6 py-2.5 rounded-[1rem] text-sm font-bold transition-all ${sortBy === 'votes' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:bg-accent'}`}
                                 >
                                     <Flame size={16} />
                                     Popular
                                 </button>
                             </div>
-                            <div className="flex items-center gap-2 pr-2">
+                            <div className="hidden sm:flex items-center gap-2 pr-2">
                                 <button className="p-2.5 rounded-xl hover:bg-accent text-muted-foreground transition">
                                     <LayoutGrid size={20} />
                                 </button>
@@ -270,7 +270,7 @@ export default function HomePage() {
                                                 </div>
 
                                                 <div className="flex-1 min-w-0 space-y-3 sm:space-y-4">
-                                                    <div className="flex items-center justify-between gap-2">
+                                                    <div className="flex flex-wrap items-center justify-between gap-2">
                                                         <div className="flex items-center gap-3 min-w-0">
                                                             <div className="w-8 h-8 sm:w-10 sm:h-10 shrink-0 rounded-xl sm:rounded-2xl bg-primary/20 flex items-center justify-center text-primary font-black shadow-inner shadow-primary/10 text-xs sm:text-base">
                                                                 {post.authorUsername.charAt(0).toUpperCase()}
@@ -286,7 +286,7 @@ export default function HomePage() {
                                                                 </span>
                                                             </div>
                                                         </div>
-                                                        <span className="bg-primary/10 text-primary text-[8px] sm:text-[10px] font-black px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl uppercase tracking-widest border border-primary/20 shrink-0">
+                                                        <span className="bg-primary/10 text-primary text-[8px] sm:text-[10px] font-black px-2 py-1 sm:px-3 sm:py-1.5 rounded-lg sm:rounded-xl uppercase tracking-widest border border-primary/20 max-w-full truncate">
                                                             {post.categoryName}
                                                         </span>
                                                     </div>
@@ -442,7 +442,7 @@ export default function HomePage() {
 
             {showModal && (
                 <div className="fixed inset-0 bg-black/80 backdrop-blur-xl flex items-center justify-center z-50 p-4">
-                    <div className="bg-card text-foreground rounded-[2.5rem] shadow-2xl w-full max-w-md p-8 border border-border animate-in zoom-in-95 duration-300">
+                    <div className="bg-card text-foreground rounded-[2.5rem] shadow-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-md p-8 border border-border animate-in zoom-in-95 duration-300">
                         <div className="flex items-center gap-3 mb-6">
                             <div className="w-12 h-12 rounded-2xl bg-primary/20 flex items-center justify-center text-primary">
                                 <Plus size={24} />
@@ -488,7 +488,7 @@ export default function HomePage() {
 
             {editCat && (
                 <div className="fixed inset-0 bg-black/80 backdrop-blur-xl flex items-center justify-center z-50 p-4">
-                    <div className="bg-card text-foreground rounded-[2.5rem] shadow-2xl w-full max-w-md p-8 border border-border animate-in zoom-in-95 duration-300">
+                    <div className="bg-card text-foreground rounded-[2.5rem] shadow-2xl w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-md p-8 border border-border animate-in zoom-in-95 duration-300">
                         <h3 className="text-2xl font-black mb-8">Edit Category</h3>
                         <div className="space-y-6">
                             <div className="space-y-1.5">

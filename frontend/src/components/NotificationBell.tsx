@@ -110,7 +110,7 @@ export default function NotificationBell() {
           )}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-85 p-2 bg-card border-border text-card-foreground shadow-2xl rounded-2xl backdrop-blur-xl" align="end" sideOffset={12}>
+      <PopoverContent className="w-85 max-w-[calc(100vw-1rem)] p-2 bg-card border-border text-card-foreground shadow-2xl rounded-2xl backdrop-blur-xl" align="end" sideOffset={12} collisionPadding={8}>
         <div className="flex items-baseline justify-between gap-4 px-4 py-3">
           <div className="text-sm font-black uppercase tracking-widest text-foreground">Notifications</div>
           {unreadCount > 0 && (

@@ -24,7 +24,7 @@ export default function CodeBlock({ children, ...props }: ComponentPropsWithoutR
                 type="button"
                 onClick={() => void copy()}
                 aria-label={copied ? 'Copied' : 'Copy code'}
-                className="absolute top-2 right-2 p-1.5 rounded-md bg-background/80 border border-border text-muted-foreground hover:text-foreground opacity-0 group-hover:opacity-100 focus:opacity-100 transition"
+                className="absolute top-2 right-2 p-1.5 rounded-md bg-background/80 border border-border text-muted-foreground hover:text-foreground opacity-0 [@media(hover:none)]:opacity-100 group-hover:opacity-100 focus:opacity-100 transition"
             >
                 {copied ? <Check size={14} /> : <Copy size={14} />}
             </button>

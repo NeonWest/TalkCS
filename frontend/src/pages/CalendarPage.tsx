@@ -228,7 +228,7 @@ export default function CalendarPage() {
 
                 {proposalAction && (
                     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-[150] p-4">
-                        <Card className="w-full max-w-md p-6 bg-card border-border">
+                        <Card className="w-full max-h-[calc(100dvh-2rem)] overflow-y-auto max-w-md p-6 bg-card border-border">
                             <h3 className="text-lg font-semibold mb-4 text-foreground">Reject Proposal</h3>
                             <textarea
                                 value={proposalAction.note}

@@ -747,7 +747,7 @@ export function EventManager({
 
       {/* Event Dialog */}
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-[95vw] sm:max-w-md bg-background border-border text-foreground p-0 overflow-hidden">
+        <DialogContent className="max-w-[95vw] sm:max-w-md bg-background border-border text-foreground p-0 overflow-y-auto">
           <DialogHeader className="p-6 pb-2">
             <DialogTitle className="text-xl font-bold">{isCreating ? "Create Event" : "Event Details"}</DialogTitle>
             <DialogDescription className="text-muted-foreground text-xs">
