@@ -8,13 +8,13 @@ import { getPosts, getTrendingPosts } from '../api/posts';
 import { getTrendingResources, getResourceDownloadUrl } from '../api/resources';
 import type { Category } from '../api/categories';
 import { useUI } from '../context/useUI';
-import { 
+import {
     MessageSquare,
-    TrendingUp, 
-    Hash, 
-    Plus, 
-    MoreHorizontal, 
-    Clock, 
+    TrendingUp,
+    Hash,
+    Plus,
+    MoreHorizontal,
+    Clock,
     Trash2,
     Zap,
     Bookmark,
@@ -45,8 +45,8 @@ export default function HomePage() {
         queryFn: getCategories,
     });
 
-    const { 
-        data: infinitePosts, 
+    const {
+        data: infinitePosts,
         isLoading: loadingPosts,
         fetchNextPage,
         hasNextPage,
@@ -73,7 +73,7 @@ export default function HomePage() {
     const handleDownloadResource = (resourceId: number, e: React.MouseEvent) => {
         e.stopPropagation();
         const url = getResourceDownloadUrl(resourceId);
-        
+
         const link = document.createElement('a');
         link.href = url;
         link.setAttribute('target', '_blank');
@@ -140,7 +140,7 @@ export default function HomePage() {
 
             <main className="max-w-7xl mx-auto px-4 py-8">
                 <div className="flex flex-col lg:flex-row gap-10 items-start">
-                    
+
                     {/* Left Column: Explorer */}
                     <aside className="hidden lg:block w-72 shrink-0 space-y-8 sticky top-20 h-[calc(100vh-5rem)] overflow-y-auto no-scrollbar overscroll-contain pb-10">
                         <div className="space-y-4">
@@ -205,14 +205,14 @@ export default function HomePage() {
                         {/* Filters */}
                         <div className="flex items-center justify-between bg-card/30 p-1.5 rounded-[1.25rem] border border-border/50 backdrop-blur-sm">
                             <div className="flex items-center gap-1">
-                                <button 
+                                <button
                                     onClick={() => setSortBy('newest')}
                                     className={`flex items-center gap-2 px-6 py-2.5 rounded-[1rem] text-sm font-bold transition-all ${sortBy === 'newest' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:bg-accent'}`}
                                 >
                                     <Clock size={16} />
                                     Newest
                                 </button>
-                                <button 
+                                <button
                                     onClick={() => setSortBy('votes')}
                                     className={`flex items-center gap-2 px-6 py-2.5 rounded-[1rem] text-sm font-bold transition-all ${sortBy === 'votes' ? 'bg-primary text-primary-foreground shadow-lg shadow-primary/20' : 'text-muted-foreground hover:bg-accent'}`}
                                 >
@@ -256,7 +256,7 @@ export default function HomePage() {
                             ) : (
                                 <>
                                     {allPosts.map(post => (
-                                        <article 
+                                        <article
                                             key={post.id}
                                             onClick={() => navigate(`/post/${post.id}`)}
                                             className="group bg-card hover:bg-accent/10 rounded-2xl sm:rounded-[2.5rem] border border-border p-4 sm:p-6 transition-all cursor-pointer shadow-sm hover:shadow-2xl hover:shadow-primary/5 hover:-translate-y-1 relative"
@@ -364,8 +364,8 @@ export default function HomePage() {
                             </h3>
                             <div className="space-y-6">
                                 {trending.map((post, i) => (
-                                    <button 
-                                        key={post.id} 
+                                    <button
+                                        key={post.id}
                                         onClick={() => navigate(`/post/${post.id}`)}
                                         className="w-full text-left group flex gap-4 items-start"
                                     >
@@ -396,18 +396,18 @@ export default function HomePage() {
                             <div className="space-y-6">
                                 {trendingResources.length > 0 ? (
                                     trendingResources.map((res) => (
-                                        <div 
-                                            key={res.id} 
+                                        <div
+                                            key={res.id}
                                             className="w-full text-left group flex gap-4 items-start p-2 -m-2 rounded-2xl transition-all hover:bg-secondary/30"
                                         >
-                                            <button 
+                                            <button
                                                 onClick={(e) => handleDownloadResource(res.id, e)}
                                                 className="w-10 h-10 shrink-0 rounded-xl bg-secondary/80 flex items-center justify-center text-primary group-hover:bg-primary group-hover:text-white transition-all shadow-sm"
                                                 title="Direct Download"
                                             >
                                                 <Download size={18} />
                                             </button>
-                                            <div 
+                                            <div
                                                 className="min-w-0 flex-1 space-y-1 cursor-pointer"
                                                 onClick={() => navigate(`/category/${res.categoryId}`, { state: { activeTab: 'resources' } })}
                                             >
@@ -432,7 +432,7 @@ export default function HomePage() {
                             <a href="#" className="hover:text-primary transition">About</a>
                             <a href="#" className="hover:text-primary transition">Privacy</a>
                             <a href="#" className="hover:text-primary transition">Terms</a>
-                            <span className="w-full mt-2">© 2026 TalkCS Engine</span>
+                            <span className="w-full mt-2">© 2026 TalkCS Academic Forum System</span>
                         </div>
                     </aside>
                 </div>
