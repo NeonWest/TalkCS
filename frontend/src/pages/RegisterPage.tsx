@@ -1,8 +1,9 @@
 import { useForm } from 'react-hook-form';
 import { useState } from 'react';
-import { Link, useNavigate, Navigate } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import { register as registerApi } from '../api/auth';
 import { useAuth } from '../context/useAuth';
+import ResendVerification from '../components/ResendVerification';
 import axios from 'axios';
 
 interface RegisterFormData {
@@ -15,8 +16,8 @@ export default function RegisterPage() {
     const { register, handleSubmit, formState: { errors } } = useForm<RegisterFormData>();
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
-    const { isAuthenticated, login } = useAuth();
-    const navigate = useNavigate();
+    const [registeredEmail, setRegisteredEmail] = useState('');
+    const { isAuthenticated } = useAuth();
 
     if (isAuthenticated) return <Navigate to="/" replace />;
 
@@ -25,8 +26,7 @@ export default function RegisterPage() {
         setLoading(true);
         try {
             const response = await registerApi(data);
-            login(response.data);
-            navigate('/');
+            setRegisteredEmail(response.email);
         } catch (err: unknown) {
             let message = 'Registration failed. Please try again.';
             if (axios.isAxiosError(err) && err.response?.data) {
@@ -57,6 +57,16 @@ export default function RegisterPage() {
 
                 {/* Card */}
                 <div className="bg-card rounded-xl shadow-sm p-8 border border-border">
+                    {registeredEmail ? (
+                        <div className="text-center space-y-3">
+                            <h2 className="text-foreground text-lg font-semibold">Check your email</h2>
+                            <p className="text-muted-foreground text-sm">
+                                We sent a confirmation link to <span className="text-foreground font-medium">{registeredEmail}</span>.
+                                Click it to activate your account. The link is valid for 24 hours.
+                            </p>
+                            <ResendVerification email={registeredEmail} />
+                        </div>
+                    ) : (
                         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
                             {/* Username */}
                             <div>
@@ -118,6 +128,7 @@ export default function RegisterPage() {
                                 {loading ? 'Creating account...' : 'Create account'}
                             </button>
                         </form>
+                    )}
                 </div>
 
                 <p className="text-muted-foreground text-sm text-center mt-4">

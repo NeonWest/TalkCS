@@ -29,6 +29,7 @@ class AuthServiceTests {
     @Mock private UserRepository userRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private JwtUtils jwtUtils;
+    @Mock private EmailVerificationService emailVerificationService;
     @InjectMocks private AuthService authService;
 
     private RegisterRequest registerReq() {
@@ -40,18 +41,32 @@ class AuthServiceTests {
     }
 
     @Test
-    void register_savesUserAndReturnsToken() {
+    void register_savesUnverifiedUserAndSendsConfirmation() {
         RegisterRequest req = registerReq();
         when(userRepository.existsByEmailIgnoreCase(req.getEmail())).thenReturn(false);
         when(userRepository.existsByUsername(req.getUsername())).thenReturn(false);
         when(passwordEncoder.encode("Password1!")).thenReturn("ENC");
-        when(jwtUtils.generateToken(req.getEmail())).thenReturn("token123");
 
-        AuthResponse res = authService.register(req);
+        String email = authService.register(req);
 
-        assertThat(res.getUsername()).isEqualTo("newuser");
-        assertThat(res.getToken()).isEqualTo("token123");
-        assertThat(res.getRole()).isEqualTo("STUDENT");
+        ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).saveAndFlush(saved.capture());
+        assertThat(email).isEqualTo("new@test.com");
+        assertThat(saved.getValue().getRole()).isEqualTo("STUDENT");
+        assertThat(saved.getValue().isEmailVerified()).isFalse();
+        verify(emailVerificationService).sendVerification(saved.getValue());
+        // no login token before the address is confirmed
+        verify(jwtUtils, never()).generateToken(anyString());
+    }
+
+    @Test
+    void register_keepsAccountWhenConfirmationEmailFails() {
+        RegisterRequest req = registerReq();
+        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
+        when(userRepository.existsByUsername(any())).thenReturn(false);
+        doThrow(new RuntimeException("mail down")).when(emailVerificationService).sendVerification(any());
+
+        assertThat(authService.register(req)).isEqualTo("new@test.com");
         verify(userRepository).saveAndFlush(any(User.class));
     }
 
@@ -61,14 +76,13 @@ class AuthServiceTests {
         req.setEmail("  New@Test.COM ");
         when(userRepository.existsByEmailIgnoreCase("new@test.com")).thenReturn(false);
         when(userRepository.existsByUsername(any())).thenReturn(false);
-        when(jwtUtils.generateToken("new@test.com")).thenReturn("t");
 
-        AuthResponse res = authService.register(req);
+        String email = authService.register(req);
 
         ArgumentCaptor<User> saved = ArgumentCaptor.forClass(User.class);
         verify(userRepository).saveAndFlush(saved.capture());
         assertThat(saved.getValue().getEmail()).isEqualTo("new@test.com");
-        assertThat(res.getEmail()).isEqualTo("new@test.com");
+        assertThat(email).isEqualTo("new@test.com");
     }
 
     @Test
@@ -115,17 +129,6 @@ class AuthServiceTests {
             .hasMessage("Username already exists");
     }
 
-    @Test
-    void register_tokenFailureDoesNotSaveUser() {
-        RegisterRequest req = registerReq();
-        when(userRepository.existsByEmailIgnoreCase(any())).thenReturn(false);
-        when(userRepository.existsByUsername(any())).thenReturn(false);
-        when(jwtUtils.generateToken(anyString())).thenThrow(new IllegalStateException("bad key"));
-
-        assertThatThrownBy(() -> authService.register(req)).isInstanceOf(IllegalStateException.class);
-        verify(userRepository, never()).saveAndFlush(any());
-        verify(userRepository, never()).save(any());
-    }
 
     @Test
     void login_returnsTokenForValidCredentials() {
@@ -133,7 +136,7 @@ class AuthServiceTests {
         req.setEmail("user@test.com");
         req.setPassword("ok");
 
-        User u = User.builder().id(7L).email("user@test.com").username("user").password("ENC").role("STUDENT").build();
+        User u = User.builder().id(7L).email("user@test.com").username("user").password("ENC").role("STUDENT").emailVerified(true).build();
         when(userRepository.findByEmailNormalized("user@test.com")).thenReturn(Optional.of(u));
         when(passwordEncoder.matches("ok", "ENC")).thenReturn(true);
         when(jwtUtils.generateToken("user@test.com")).thenReturn("tkn");
@@ -149,7 +152,7 @@ class AuthServiceTests {
         LoginRequest req = new LoginRequest();
         req.setEmail(" User@Test.com ");
         req.setPassword("ok");
-        User u = User.builder().id(7L).email("user@test.com").password("ENC").role("STUDENT").build();
+        User u = User.builder().id(7L).email("user@test.com").password("ENC").role("STUDENT").emailVerified(true).build();
         when(userRepository.findByEmail("user@test.com")).thenReturn(Optional.of(u));
         when(userRepository.findByEmailNormalized(anyString())).thenCallRealMethod();
         when(passwordEncoder.matches("ok", "ENC")).thenReturn(true);
@@ -163,7 +166,7 @@ class AuthServiceTests {
         LoginRequest req = new LoginRequest();
         req.setEmail("legacy@test.com");
         req.setPassword("ok");
-        User u = User.builder().id(8L).email("Legacy@Test.com").password("ENC").role("STUDENT").build();
+        User u = User.builder().id(8L).email("Legacy@Test.com").password("ENC").role("STUDENT").emailVerified(true).build();
         when(userRepository.findByEmail("legacy@test.com")).thenReturn(Optional.empty());
         when(userRepository.findFirstByEmailIgnoreCase("legacy@test.com")).thenReturn(Optional.of(u));
         when(userRepository.findByEmailNormalized(anyString())).thenCallRealMethod();
@@ -196,5 +199,30 @@ class AuthServiceTests {
 
         assertThatThrownBy(() -> authService.login(req))
             .hasMessage("Invalid credentials");
+    }
+
+    @Test
+    void login_refusesUnverifiedAccountWithCorrectPassword() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("new@test.com");
+        req.setPassword("ok");
+        User u = User.builder().email("new@test.com").password("ENC").build();
+        when(userRepository.findByEmailNormalized(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("ok", "ENC")).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(req)).isInstanceOf(EmailNotVerifiedException.class);
+        verify(jwtUtils, never()).generateToken(anyString());
+    }
+
+    @Test
+    void login_unverifiedWithWrongPasswordGivesGenericError() {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("new@test.com");
+        req.setPassword("wrong");
+        User u = User.builder().email("new@test.com").password("ENC").build();
+        when(userRepository.findByEmailNormalized(any())).thenReturn(Optional.of(u));
+        when(passwordEncoder.matches("wrong", "ENC")).thenReturn(false);
+
+        assertThatThrownBy(() -> authService.login(req)).hasMessage("Invalid credentials");
     }
 }

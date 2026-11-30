@@ -6,6 +6,8 @@ import com.talkcs.backend.dto.RegisterRequest;
 import com.talkcs.backend.security.JwtAuthFilter;
 import com.talkcs.backend.security.JwtUtils;
 import com.talkcs.backend.service.AuthService;
+import com.talkcs.backend.service.EmailNotVerifiedException;
+import com.talkcs.backend.service.EmailVerificationService;
 import com.talkcs.backend.service.PasswordResetService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,7 +21,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -32,6 +34,7 @@ class AuthControllerTests {
     @Autowired private ObjectMapper objectMapper;
     @MockitoBean private AuthService authService;
     @MockitoBean private PasswordResetService passwordResetService;
+    @MockitoBean private EmailVerificationService emailVerificationService;
     @MockitoBean private JwtUtils jwtUtils;
     @MockitoBean private JwtAuthFilter jwtAuthFilter;
     @MockitoBean private UserDetailsService userDetailsService;
@@ -40,13 +43,15 @@ class AuthControllerTests {
     void register_returns200() throws Exception {
         RegisterRequest req = new RegisterRequest();
         req.setUsername("u"); req.setEmail("u@t.com"); req.setPassword("Password1!");
-        when(authService.register(any())).thenReturn(AuthResponse.builder().username("u").token("tkn").build());
+        when(authService.register(any())).thenReturn("u@t.com");
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.token").value("tkn"));
+            .andExpect(jsonPath("$.email").value("u@t.com"))
+            .andExpect(jsonPath("$.message").exists())
+            .andExpect(jsonPath("$.token").doesNotExist());
     }
 
     @Test
@@ -106,5 +111,47 @@ class AuthControllerTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"token\":\"abc\",\"newPassword\":\"short12\"}"))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void login_returns403WhenEmailNotVerified() throws Exception {
+        LoginRequest req = new LoginRequest();
+        req.setEmail("u@t.com"); req.setPassword("Password1!");
+        when(authService.login(any())).thenThrow(new EmailNotVerifiedException());
+
+        mockMvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isForbidden())
+            .andExpect(content().string("EMAIL_NOT_VERIFIED"));
+    }
+
+    @Test
+    void verifyEmail_returns200ForValidToken() throws Exception {
+        mockMvc.perform(post("/api/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"abc\"}"))
+            .andExpect(status().isOk());
+        verify(emailVerificationService).verify("abc");
+    }
+
+    @Test
+    void verifyEmail_returns400ForInvalidToken() throws Exception {
+        doThrow(new RuntimeException("Invalid or expired verification link"))
+            .when(emailVerificationService).verify("bad");
+
+        mockMvc.perform(post("/api/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"token\":\"bad\"}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void resendVerification_returns200Always() throws Exception {
+        mockMvc.perform(post("/api/auth/resend-verification")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"any@t.com\"}"))
+            .andExpect(status().isOk());
+        verify(emailVerificationService).resendVerification("any@t.com");
     }
 }

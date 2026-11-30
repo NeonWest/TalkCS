@@ -23,6 +23,7 @@ import CalendarPage from './pages/CalendarPage';
 import BadgesPage from './pages/BadgesPage';
 import ForgotPasswordPage from './pages/ForgotPasswordPage';
 import ResetPasswordPage from './pages/ResetPasswordPage';
+import VerifyEmailPage from './pages/VerifyEmailPage';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -42,7 +43,7 @@ export function ThemedToaster() {
 function AppContent() {
   const { isPostComposerOpen, closePostComposer, composerInitialCategoryId } = useUI();
   const location = useLocation();
-  const isAuthPage = ['/login', '/register', '/forgot-password', '/reset-password'].includes(location.pathname);
+  const isAuthPage = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email'].includes(location.pathname);
   
   return (
     <div className="min-h-screen bg-background">
@@ -53,6 +54,7 @@ function AppContent() {
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/" element={<ProtectedRoute><HomePage /></ProtectedRoute>} />
           <Route path="/category/:id" element={<ProtectedRoute><CategoryPage /></ProtectedRoute>} />
           <Route path="/post/:id" element={<ProtectedRoute><PostPage /></ProtectedRoute>} />

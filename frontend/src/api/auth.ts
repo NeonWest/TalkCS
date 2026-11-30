@@ -19,8 +19,25 @@ export interface AuthResponse {
     role: string;
 }
 
-export const register = async (data: RegisterRequest) => {
-    return api.post<AuthResponse>('/api/auth/register', data);
+/** Registration creates an unverified account; no token is returned until the email is confirmed. */
+export interface RegisterResponse {
+    email: string;
+    message: string;
+}
+
+export const register = async (data: RegisterRequest): Promise<RegisterResponse> => {
+    const response = await api.post<RegisterResponse>('/api/auth/register', data);
+    return response.data;
+};
+
+export const verifyEmail = async (token: string): Promise<string> => {
+    const response = await api.post<string>('/api/auth/verify-email', { token });
+    return response.data;
+};
+
+export const resendVerification = async (email: string): Promise<string> => {
+    const response = await api.post<string>('/api/auth/resend-verification', { email });
+    return response.data;
 };
 
 export const login = async (data: LoginRequest): Promise<AuthResponse> => {

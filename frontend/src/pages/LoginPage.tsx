@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { Link, useNavigate, Navigate } from 'react-router-dom';
 import { login as loginApi } from '../api/auth';
 import { useAuth } from '../context/useAuth';
+import ResendVerification from '../components/ResendVerification';
+import axios from 'axios';
 
 interface LoginFormData {
     email: string;
@@ -13,6 +15,7 @@ export default function LoginPage() {
     const { register, handleSubmit, formState: { errors } } = useForm<LoginFormData>();
     const [error, setError] = useState('');
     const [loading, setLoading] = useState(false);
+    const [unverifiedEmail, setUnverifiedEmail] = useState('');
     const { login, isAuthenticated } = useAuth();
     const navigate = useNavigate();
 
@@ -20,13 +23,19 @@ export default function LoginPage() {
 
     const onSubmit = async (data: LoginFormData) => {
         setError('');
+        setUnverifiedEmail('');
         setLoading(true);
         try {
             const response = await loginApi(data);
             login(response);
             navigate('/');
-        } catch {
-            setError('Invalid email or password.');
+        } catch (err: unknown) {
+            if (axios.isAxiosError(err) && err.response?.status === 403 && err.response.data === 'EMAIL_NOT_VERIFIED') {
+                setUnverifiedEmail(data.email);
+                setError('Please confirm your email address first. Check your inbox for the link.');
+            } else {
+                setError('Invalid email or password.');
+            }
         } finally {
             setLoading(false);
         }
@@ -83,6 +92,7 @@ export default function LoginPage() {
                         {error && (
                             <p className="text-destructive text-sm text-center">{error}</p>
                         )}
+                        {unverifiedEmail && <ResendVerification email={unverifiedEmail} />}
 
                         {/* Submit */}
                         <button

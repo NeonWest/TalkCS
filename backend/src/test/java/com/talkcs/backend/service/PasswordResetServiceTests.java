@@ -125,6 +125,8 @@ class PasswordResetServiceTests {
 
         assertThat(u.getPassword()).isEqualTo("ENC");
         assertThat(t.isUsed()).isTrue();
+        // the reset link proves the user owns the mailbox
+        assertThat(u.isEmailVerified()).isTrue();
         verify(userRepository).save(u);
         verify(tokenRepository).save(t);
     }

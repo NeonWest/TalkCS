@@ -15,6 +15,12 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body("Access Denied: " + ex.getMessage());
     }
 
+    @ExceptionHandler(com.talkcs.backend.service.EmailNotVerifiedException.class)
+    public ResponseEntity<String> handleEmailNotVerified(RuntimeException ex) {
+        // 403, not 401: the frontend treats 401 as an expired session
+        return ResponseEntity.status(HttpStatus.FORBIDDEN).body(ex.getMessage());
+    }
+
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<String> handleRuntimeException(RuntimeException ex) {
         return ResponseEntity.badRequest().body(ex.getMessage());

@@ -11,6 +11,7 @@ vi.mock('../api/api', () => ({
 }));
 vi.mock('../api/auth', () => ({
     login: vi.fn(),
+    resendVerification: vi.fn(),
 }));
 
 const renderPage = () => render(
@@ -68,5 +69,35 @@ describe('LoginPage', () => {
         await waitFor(() => {
             expect(screen.getByText(/invalid email or password/i)).toBeInTheDocument();
         });
+    });
+
+    it('explains an unconfirmed email and offers a new link', async () => {
+        (authApi.login as ReturnType<typeof vi.fn>).mockRejectedValue({
+            isAxiosError: true,
+            response: { status: 403, data: 'EMAIL_NOT_VERIFIED' },
+        });
+        (authApi.resendVerification as ReturnType<typeof vi.fn>).mockResolvedValue('ok');
+        renderPage();
+        fireEvent.input(screen.getByPlaceholderText(/you@university.edu/i), { target: { value: 'u@t.com' } });
+        fireEvent.input(screen.getByPlaceholderText('••••••••'), { target: { value: 'pw' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+        expect(await screen.findByText(/confirm your email address first/i)).toBeInTheDocument();
+        fireEvent.click(screen.getByRole('button', { name: 'Resend confirmation email' }));
+        await waitFor(() => expect(authApi.resendVerification).toHaveBeenCalledWith('u@t.com'));
+    });
+
+    it('keeps the generic message for wrong credentials', async () => {
+        (authApi.login as ReturnType<typeof vi.fn>).mockRejectedValue({
+            isAxiosError: true,
+            response: { status: 400, data: 'Invalid credentials' },
+        });
+        renderPage();
+        fireEvent.input(screen.getByPlaceholderText(/you@university.edu/i), { target: { value: 'u@t.com' } });
+        fireEvent.input(screen.getByPlaceholderText('••••••••'), { target: { value: 'pw' } });
+        fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
+
+        expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Resend confirmation email' })).toBeNull();
     });
 });

@@ -4,7 +4,9 @@ import tools.jackson.databind.ObjectMapper;
 import com.talkcs.backend.dto.AuthResponse;
 import com.talkcs.backend.dto.LoginRequest;
 import com.talkcs.backend.dto.RegisterRequest;
+import com.talkcs.backend.repository.EmailVerificationTokenRepository;
 import com.talkcs.backend.repository.UserRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,10 +34,15 @@ class UserLifecycleIntegrationTests {
     private UserRepository userRepository;
 
     @Autowired
+    private EmailVerificationTokenRepository verificationTokenRepository;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
     @BeforeEach
+    @AfterEach
     void cleanUp() {
+        verificationTokenRepository.deleteAll();
         userRepository.deleteAll();
     }
 
@@ -54,14 +61,33 @@ class UserLifecycleIntegrationTests {
 
         assertThat(userRepository.existsByEmail("test@example.com")).isTrue();
 
-        // 2. Login
         LoginRequest login = new LoginRequest();
         login.setEmail("test@example.com");
         login.setPassword("Password123!");
+        String loginJson = objectMapper.writeValueAsString(login);
 
+        // 2. Login is refused until the address is confirmed
+        mockMvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginJson))
+                .andExpect(status().isForbidden());
+
+        // 3. Confirm with the token from the emailed link (single use)
+        String token0 = verificationTokenRepository.findAll().get(0).getToken();
+        String verifyJson = "{\"token\":\"" + token0 + "\"}";
+        mockMvc.perform(post("/api/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(verifyJson))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/verify-email")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(verifyJson))
+                .andExpect(status().isBadRequest());
+
+        // 4. Login now succeeds
         MvcResult loginResult = mockMvc.perform(post("/api/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(login)))
+                .content(loginJson))
                 .andExpect(status().isOk())
                 .andReturn();
 
@@ -70,7 +96,7 @@ class UserLifecycleIntegrationTests {
         String token = authResponse.getToken();
         assertThat(token).isNotNull();
 
-        // 3. Get Current User (Me)
+        // 5. Get Current User (Me)
         mockMvc.perform(get("/api/users/me")
                 .header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk());

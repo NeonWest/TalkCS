@@ -50,7 +50,14 @@ TalkCS/
 DB_USERNAME=your_db_user
 DB_PASSWORD=your_db_password
 JWT_SECRET=<Base64, at least 32 bytes: openssl rand -base64 64>
+# Optional, for local development: also print email confirmation links in the backend log
+MAIL_LOG_LINKS=true
 ```
+
+New accounts must confirm their email address before they can sign in. With the Resend
+test sender, emails only reach the Resend account owner's address, so for other test
+accounts set `MAIL_LOG_LINKS=true` and open the link from the backend log. Keep it off in
+production.
 
 3. Run using the start script (from the project root):
 
