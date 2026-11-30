@@ -66,7 +66,9 @@ public class SecurityConfig {
                     "/api/users/{username}/avatar", 
                     "/api/users/leaderboard"
                 ).permitAll()
-                .anyRequest().authenticated()
+                .requestMatchers("/api/**").authenticated()
+                // Everything outside /api and /ws is the compiled frontend (see SpaConfig)
+                .anyRequest().permitAll()
             )
             .sessionManagement(session -> session
                 .sessionCreationPolicy(SessionCreationPolicy.STATELESS)

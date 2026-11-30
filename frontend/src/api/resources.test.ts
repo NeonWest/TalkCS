@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getResources, getTrendingResources, deleteResource, voteOnResource, uploadResource } from './resources';
+import { getResources, getTrendingResources, deleteResource, voteOnResource, uploadResource, getResourceDownloadUrl } from './resources';
 import api from './api';
 
 vi.mock('./api', () => ({
@@ -12,6 +12,10 @@ const mockDelete = api.delete as ReturnType<typeof vi.fn>;
 
 describe('resources API', () => {
     beforeEach(() => vi.clearAllMocks());
+
+    it('getResourceDownloadUrl builds a relative download URL', () => {
+        expect(getResourceDownloadUrl(42)).toBe('/api/resources/42/download');
+    });
 
     it('getResources passes categoryId', async () => {
         mockGet.mockResolvedValue({ data: [] });

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Client } from '@stomp/stompjs';
-import SockJS from 'sockjs-client';
+import { createSocket } from '../api/api';
 import { useAuth } from '../context/useAuth';
 import {
     getConversations, getMessages, openConversation,
@@ -78,13 +78,10 @@ export default function ChatPage() {
 
     useEffect(() => {
         if (!token || !user?.id) return;
-        
-        // Use the base URL from import.meta.env if available, otherwise fallback to localhost
-        const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-        console.log('Connecting to WebSocket at:', `${apiUrl}/ws`);
+
         
         const client = new Client({
-            webSocketFactory: () => new SockJS(`${apiUrl}/ws`),
+            webSocketFactory: createSocket,
             connectHeaders: { Authorization: `Bearer ${token}` },
             reconnectDelay: 5000,
             onConnect: (frame) => {

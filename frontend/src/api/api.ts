@@ -1,8 +1,10 @@
 import axios from 'axios';
+import SockJS from 'sockjs-client';
 
-// This looks for the Vercel variable, otherwise uses localhost for your dev work
+// Requests use relative URLs, so they always go to the address the page was
+// loaded from: the backend itself in production (it serves the frontend), and
+// the Vite dev server during development, which forwards /api and /ws to it.
 const api = axios.create({
-    baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080',
     headers: {
         'Content-Type': 'application/json',
     },
@@ -25,7 +27,7 @@ api.interceptors.response.use(
             // Token is invalid or expired
             localStorage.removeItem('token');
             localStorage.removeItem('user');
-            
+
             // Force reload to clear React state and redirect to login via ProtectedRoute
             if (!window.location.pathname.includes('/login')) {
                 window.location.href = '/login';
@@ -34,5 +36,8 @@ api.interceptors.response.use(
         return Promise.reject(error);
     }
 );
+
+/** Opens the SockJS connection to the STOMP endpoint, on the same address as the page. */
+export const createSocket = () => new SockJS('/ws');
 
 export default api;

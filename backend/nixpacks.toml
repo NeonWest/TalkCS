@@ -1,5 +1,14 @@
+# Build and start commands for Nixpacks-based hosting platforms (e.g. Railway).
+#
+# The executable JAR also contains the frontend, so the build needs Node.js and
+# the frontend/ directory. Use the repository root as the build context and
+# point the platform to this file (NIXPACKS_CONFIG_FILE=backend/nixpacks.toml).
+
+[phases.setup]
+nixPkgs = ["jdk21", "nodejs_22"]
+
 [phases.build]
-cmds = ["./gradlew bootJar --no-daemon"]
+cmds = ["cd backend && ./gradlew bootJar --no-daemon"]
 
 [start]
-cmd = "java -jar build/libs/*.jar"
+cmd = "java -jar backend/build/libs/*.jar"

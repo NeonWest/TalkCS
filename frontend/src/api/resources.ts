@@ -48,3 +48,6 @@ export const deleteResource = async (id: number): Promise<void> => {
 export const voteOnResource = async (id: number, value: 1 | -1): Promise<void> => {
     await api.post(`/api/votes/resource/${id}`, { value });
 };
+
+/** URL of the download endpoint of a resource (relative, same address as the page). */
+export const getResourceDownloadUrl = (id: number): string => `/api/resources/${id}/download`;

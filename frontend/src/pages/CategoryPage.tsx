@@ -4,7 +4,7 @@ import { useAuth } from '../context/useAuth';
 import { usePostUpdates } from '../hooks/usePostUpdates';
 import { getCategoryById } from '../api/categories';
 import { getPosts, updatePost, deletePost } from '../api/posts';
-import { getResources, uploadResource, deleteResource, voteOnResource } from '../api/resources';
+import { getResources, uploadResource, deleteResource, voteOnResource, getResourceDownloadUrl } from '../api/resources';
 import { voteOnPost, getVoteErrorMessage } from '../api/votes';
 import type { Post } from '../api/posts';
 import type { ResourceItem } from '../api/resources';
@@ -234,8 +234,7 @@ export default function CategoryPage() {
 
     const handleDownloadResource = (resourceId: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-        const url = `${baseUrl}/api/resources/${resourceId}/download`;
+        const url = getResourceDownloadUrl(resourceId);
 
         const link = document.createElement('a');
         link.href = url;

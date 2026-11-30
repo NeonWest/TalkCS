@@ -5,7 +5,7 @@ import { useQuery, useMutation, useQueryClient, useInfiniteQuery } from '@tansta
 import { toast } from 'sonner';
 import { getCategories, createCategory, updateCategory, deleteCategory } from '../api/categories';
 import { getPosts, getTrendingPosts } from '../api/posts';
-import { getTrendingResources } from '../api/resources';
+import { getTrendingResources, getResourceDownloadUrl } from '../api/resources';
 import type { Category } from '../api/categories';
 import { useUI } from '../context/useUI';
 import { 
@@ -72,8 +72,7 @@ export default function HomePage() {
 
     const handleDownloadResource = (resourceId: number, e: React.MouseEvent) => {
         e.stopPropagation();
-        const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
-        const url = `${baseUrl}/api/resources/${resourceId}/download`;
+        const url = getResourceDownloadUrl(resourceId);
         
         const link = document.createElement('a');
         link.href = url;

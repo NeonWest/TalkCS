@@ -65,3 +65,48 @@ tasks.jacocoTestReport {
 tasks.named<org.springframework.boot.gradle.tasks.run.BootRun>("bootRun") {
 	jvmArgs("-Xms256m", "-Xmx512m")
 }
+
+// ---------------------------------------------------------------------------
+// Single executable JAR: bootJar builds the frontend (npm ci, npm run build) and
+// packages frontend/dist as static resources, so the backend serves the whole
+// application. `test` and `bootRun` do not depend on it and never need Node.js.
+// ---------------------------------------------------------------------------
+val frontendDir = layout.projectDirectory.dir("../frontend")
+val npm = if (System.getProperty("os.name").lowercase().contains("windows")) "npm.cmd" else "npm"
+
+val npmCi by tasks.registering(Exec::class) {
+	group = "frontend"
+	description = "Installs the frontend dependencies with npm ci."
+	workingDir = frontendDir.asFile
+	commandLine(npm, "ci")
+	inputs.files(frontendDir.file("package.json"), frontendDir.file("package-lock.json"))
+	outputs.file(frontendDir.file("node_modules/.package-lock.json"))
+}
+
+val buildFrontend by tasks.registering(Exec::class) {
+	group = "frontend"
+	description = "Builds the frontend into frontend/dist with npm run build."
+	dependsOn(npmCi)
+	workingDir = frontendDir.asFile
+	commandLine(npm, "run", "build")
+	inputs.dir(frontendDir.dir("src"))
+	inputs.dir(frontendDir.dir("public"))
+	inputs.files(
+		frontendDir.file("index.html"), frontendDir.file("vite.config.ts"),
+		frontendDir.file("package-lock.json"), frontendDir.file("tsconfig.json"),
+		frontendDir.file("tsconfig.app.json"), frontendDir.file("tsconfig.node.json"),
+	)
+	outputs.dir(frontendDir.dir("dist"))
+}
+
+tasks.bootJar {
+	dependsOn(buildFrontend)
+	from(frontendDir.dir("dist")) {
+		into("BOOT-INF/classes/static")
+	}
+}
+
+// Only the executable JAR is produced, so `java -jar build/libs/*.jar` matches one file.
+tasks.jar {
+	enabled = false
+}
