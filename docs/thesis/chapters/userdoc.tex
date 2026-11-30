@@ -286,7 +286,7 @@ When the form is complete, click \ui{Post} to publish the discussion, or
 \ui{Discard} to close the dialog. Users mentioned in the content with
 \code{@username} receive a notification (see Section~\ref{sec:guide-notifications}).
 
-\screenshot{composer}{Post composer with tag suggestions and the similar posts warning}{fig:composer}{0.85}
+\screenshot{composer}{Post composer with tag suggestions and the similar posts warning}{fig:composer}{0.6}
 
 \FloatBarrier
 \subsection{Reading and Answering a Post}
@@ -404,6 +404,8 @@ application (Table~\ref{tab:levels}).
   \label{tab:levels}
 \end{table}
 
+\screenshot{badges}{Badges page with the milestone badges}{fig:badges}{1.0}
+
 In addition, TalkCS awards badges for achievements. \emph{Milestone badges} are given
 for reaching a number of posts (1, 10, 50, 100), comments (1, 10, 50, 100) or
 reputation points (50, 200, 500, 1000). \emph{Special achievements} include the
@@ -414,14 +416,12 @@ silver or gold expert badge of that subject (for example \emph{Algorithms Expert
 milestone badges, with the ones not yet earned greyed out, and below them the special
 achievements the user has earned.
 
-\screenshot{badges}{Badges page with the milestone badges}{fig:badges}{1.0}
 
 \subsubsection*{Leaderboard}
 
 The \ui{Leaderboard} (\route{/leaderboard}) ranks the twenty users with the highest
 reputation and shows their level and reputation.
 
-\FloatBarrier
 \subsection{Profiles and Following}
 
 Clicking any username opens the profile page of that user (\route{/profile/:username}).
@@ -430,7 +430,7 @@ progress bar towards the next level, reputation, the number of posts, comments,
 followers and followed users, and the user's posts. On your own profile, a second tab
 lists your bookmarks. A link leads to the badges page.
 
-\screenshot{profile}{User profile with level progress and statistics}{fig:profile}{0.9}
+\screenshot[!htbp]{profile}{User profile with level progress and statistics}{fig:profile}{0.9}
 
 On your own profile, the \ui{Edit Profile} button lets you write a short bio and upload
 an avatar image. On other users' profiles, the \ui{Follow} button follows the user
@@ -495,6 +495,7 @@ category and a type, which is shown with a different colour: \emph{Exam} (red),
 arrows to move between periods, and the search and filter controls to narrow down the
 displayed events.
 
+
 \screenshot{calendar}{Community calendar in month view}{fig:calendar}{1.0}
 
 Events are either \emph{private}, visible only to their creator, or \emph{public},
@@ -515,7 +516,6 @@ approved proposals, can be edited or deleted only by professors and administrato
 Only pending proposals can be reviewed, so a proposal cannot be approved twice. The
 next public events of a category also appear on the category page.
 
-\FloatBarrier
 \subsection{Admin Panel}
 \label{sec:guide-admin}
 
@@ -548,7 +548,7 @@ the default. The sun/moon button in the navigation bar (on phones, in the menu) 
 across the whole application, including the Markdown editor, and the choice is
 remembered by the browser for later visits.
 
-\begin{figure}[htbp]
+\begin{figure}[!htbp]
   \centering
   \IfFileExists{figures/screenshots/theme-dark.png}{%
     \begin{subfigure}[t]{0.49\textwidth}\includegraphics[width=\linewidth]{figures/screenshots/theme-dark.png}\caption{Dark mode}\end{subfigure}\hfill
