@@ -4,6 +4,8 @@ import com.talkcs.backend.dto.AdminStatsResponse;
 import com.talkcs.backend.model.SiteConfig;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.*;
+import com.talkcs.backend.dto.SiteConfigRequest;
+import com.talkcs.backend.dto.SiteConfigResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -96,8 +98,9 @@ class AdminServiceTests {
         when(siteConfigRepository.findById(1L)).thenReturn(Optional.empty());
         when(siteConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        SiteConfig cfg = adminService.getConfig();
+        SiteConfigResponse cfg = adminService.getConfig();
         assertThat(cfg.getId()).isEqualTo(1L);
+        assertThat(cfg.getSiteName()).isEqualTo("TalkCS");
     }
 
     @Test
@@ -108,13 +111,10 @@ class AdminServiceTests {
         when(siteConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         // Simulate a partial PATCH — only siteName set, other fields null
-        SiteConfig req = org.mockito.Mockito.mock(SiteConfig.class);
-        when(req.getSiteName()).thenReturn("New");
-        when(req.getSiteTagline()).thenReturn(null);
-        when(req.getPrimaryColor()).thenReturn(null);
-        when(req.getLogoUrl()).thenReturn(null);
+        SiteConfigRequest req = new SiteConfigRequest();
+        req.setSiteName("New");
 
-        SiteConfig out = adminService.updateConfig(req);
+        SiteConfigResponse out = adminService.updateConfig(req);
         assertThat(out.getSiteName()).isEqualTo("New");
         assertThat(out.getSiteTagline()).isEqualTo("Tag");
     }

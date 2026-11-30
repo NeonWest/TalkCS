@@ -1,11 +1,12 @@
 package com.talkcs.backend.controller;
 
 import com.talkcs.backend.dto.AdminStatsResponse;
-import com.talkcs.backend.model.SiteConfig;
+import com.talkcs.backend.dto.SiteConfigResponse;
 import com.talkcs.backend.security.JwtAuthFilter;
 import com.talkcs.backend.security.JwtUtils;
 import com.talkcs.backend.service.AdminService;
 import com.talkcs.backend.testsupport.MethodSecurityTestConfig;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -43,8 +44,11 @@ class AdminControllerTests {
     @Test
     @WithMockUser(roles = "ADMIN")
     void getConfig_returns200ForAdmin() throws Exception {
-        when(adminService.getConfig()).thenReturn(SiteConfig.builder().id(1L).build());
-        mockMvc.perform(get("/api/admin/config")).andExpect(status().isOk());
+        when(adminService.getConfig()).thenReturn(SiteConfigResponse.builder().id(1L).siteName("TalkCS").build());
+        mockMvc.perform(get("/api/admin/config"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(1))
+            .andExpect(jsonPath("$.siteName").value("TalkCS"));
     }
 
     @Test

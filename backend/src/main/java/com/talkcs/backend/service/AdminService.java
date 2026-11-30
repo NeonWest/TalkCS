@@ -2,6 +2,8 @@ package com.talkcs.backend.service;
 
 import com.talkcs.backend.dto.AdminStatsResponse;
 import com.talkcs.backend.dto.UserAdminResponse;
+import com.talkcs.backend.dto.SiteConfigRequest;
+import com.talkcs.backend.dto.SiteConfigResponse;
 import com.talkcs.backend.model.SiteConfig;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.*;
@@ -107,20 +109,29 @@ public class AdminService {
         userRepository.save(user);
     }
 
-    public SiteConfig getConfig() {
-        return siteConfigRepository.findById(1L).orElseGet(() -> {
-            SiteConfig cfg = SiteConfig.builder().id(1L).build();
-            return siteConfigRepository.save(cfg);
-        });
+    public SiteConfigResponse getConfig() {
+        return toConfigResponse(loadConfig());
     }
 
     @Transactional
-    public SiteConfig updateConfig(SiteConfig request) {
-        SiteConfig cfg = getConfig();
+    public SiteConfigResponse updateConfig(SiteConfigRequest request) {
+        SiteConfig cfg = loadConfig();
         if (request.getSiteName() != null) cfg.setSiteName(request.getSiteName());
         if (request.getSiteTagline() != null) cfg.setSiteTagline(request.getSiteTagline());
         if (request.getPrimaryColor() != null) cfg.setPrimaryColor(request.getPrimaryColor());
         if (request.getLogoUrl() != null) cfg.setLogoUrl(request.getLogoUrl());
-        return siteConfigRepository.save(cfg);
+        return toConfigResponse(siteConfigRepository.save(cfg));
+    }
+
+    private SiteConfig loadConfig() {
+        return siteConfigRepository.findById(1L).orElseGet(() ->
+            siteConfigRepository.save(SiteConfig.builder().id(1L).build()));
+    }
+
+    private SiteConfigResponse toConfigResponse(SiteConfig cfg) {
+        return SiteConfigResponse.builder()
+            .id(cfg.getId()).siteName(cfg.getSiteName()).siteTagline(cfg.getSiteTagline())
+            .primaryColor(cfg.getPrimaryColor()).logoUrl(cfg.getLogoUrl())
+            .build();
     }
 }

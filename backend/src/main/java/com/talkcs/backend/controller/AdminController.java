@@ -2,7 +2,8 @@ package com.talkcs.backend.controller;
 
 import com.talkcs.backend.dto.AdminStatsResponse;
 import com.talkcs.backend.dto.UserAdminResponse;
-import com.talkcs.backend.model.SiteConfig;
+import com.talkcs.backend.dto.SiteConfigRequest;
+import com.talkcs.backend.dto.SiteConfigResponse;
 import com.talkcs.backend.service.AdminService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -42,12 +43,12 @@ public class AdminController {
     }
 
     @GetMapping("/config")
-    public ResponseEntity<SiteConfig> getConfig() {
+    public ResponseEntity<SiteConfigResponse> getConfig() {
         return ResponseEntity.ok(adminService.getConfig());
     }
 
     @PutMapping("/config")
-    public ResponseEntity<SiteConfig> updateConfig(@RequestBody SiteConfig request) {
+    public ResponseEntity<SiteConfigResponse> updateConfig(@RequestBody SiteConfigRequest request) {
         return ResponseEntity.ok(adminService.updateConfig(request));
     }
 }

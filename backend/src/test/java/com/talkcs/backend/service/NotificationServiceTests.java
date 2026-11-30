@@ -5,6 +5,11 @@ import com.talkcs.backend.model.Notification;
 import com.talkcs.backend.model.Notification.NotificationType;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.NotificationRepository;
+import com.talkcs.backend.repository.UserRepository;
+import com.talkcs.backend.testsupport.SecurityTestSupport;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.access.AccessDeniedException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -24,7 +29,18 @@ class NotificationServiceTests {
 
     @Mock private NotificationRepository notificationRepository;
     @Mock private EmailService emailService;
+    @Mock private UserRepository userRepository;
     @InjectMocks private NotificationService notificationService;
+
+    @AfterEach
+    void clearAuth() { SecurityTestSupport.clear(); }
+
+    private User loggedIn(long id) {
+        User me = User.builder().id(id).email("me@t.com").build();
+        SecurityTestSupport.setAuth("me@t.com");
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(me));
+        return me;
+    }
 
     @Test
     void notify_persistsAndSendsEmailForMention() {
@@ -77,13 +93,37 @@ class NotificationServiceTests {
 
     @Test
     void markRead_marksAndSavesWhenFound() {
-        Notification n = Notification.builder().id(9L).build();
+        User me = loggedIn(1L);
+        Notification n = Notification.builder().id(9L).recipient(me).build();
         when(notificationRepository.findById(9L)).thenReturn(Optional.of(n));
 
         notificationService.markRead(9L);
 
         assertThat(n.isRead()).isTrue();
         verify(notificationRepository).save(n);
+    }
+
+    @Test
+    void markRead_ofAnotherUsersNotification_isDenied() {
+        loggedIn(1L);
+        Notification n = Notification.builder().id(9L).recipient(User.builder().id(2L).build()).build();
+        when(notificationRepository.findById(9L)).thenReturn(Optional.of(n));
+
+        assertThatThrownBy(() -> notificationService.markRead(9L)).isInstanceOf(AccessDeniedException.class);
+        assertThat(n.isRead()).isFalse();
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    void currentUserMethods_resolveTheLoggedInUser() {
+        loggedIn(4L);
+        when(notificationRepository.findByRecipientIdOrderByCreatedAtDesc(4L)).thenReturn(List.of());
+        when(notificationRepository.countByRecipientIdAndIsReadFalse(4L)).thenReturn(2L);
+
+        assertThat(notificationService.getForCurrentUser()).isEmpty();
+        assertThat(notificationService.countUnreadForCurrentUser()).isEqualTo(2L);
+        notificationService.markAllReadForCurrentUser();
+        verify(notificationRepository).markAllReadByUserId(4L);
     }
 
     @Test

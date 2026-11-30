@@ -17,6 +17,7 @@ public class BadgeService {
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
     private final CategoryReputationRepository categoryReputationRepository;
+    private final UserRepository userRepository;
 
     public void checkAndAwardBadges(User user) {
         int postCount = (int) postRepository.countByAuthorId(user.getId());
@@ -48,6 +49,15 @@ public class BadgeService {
 
     public List<UserBadge> getUserBadges(Long userId) {
         return userBadgeRepository.findByUserId(userId);
+    }
+
+    /** All milestone badges (earned or locked) followed by the special badges of a user. */
+    public List<com.talkcs.backend.dto.BadgeResponse> getBadgesForUsername(String username) {
+        User user = userRepository.findByUsername(username)
+            .orElseThrow(() -> new RuntimeException("User not found"));
+        return java.util.stream.Stream.concat(
+            getAllMilestoneBadgesForUser(user.getId()).stream(),
+            getSpecialBadgesForUser(user.getId()).stream()).toList();
     }
 
     public List<com.talkcs.backend.dto.BadgeResponse> getAllMilestoneBadgesForUser(Long userId) {

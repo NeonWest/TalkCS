@@ -1,7 +1,7 @@
 package com.talkcs.backend.controller;
 
+import com.talkcs.backend.dto.ResourceDownload;
 import com.talkcs.backend.dto.ResourceResponse;
-import com.talkcs.backend.model.Resource;
 import com.talkcs.backend.service.ResourceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.FileSystemResource;
@@ -51,21 +51,21 @@ public class ResourceController {
 
     @GetMapping("/{id}/download")
     public ResponseEntity<org.springframework.core.io.Resource> downloadResource(@PathVariable Long id) throws IOException {
-        Resource resource = resourceService.getResourceFile(id);
-        File file = new File(resource.getFilePath());
+        ResourceDownload resource = resourceService.getDownload(id);
+        File file = new File(resource.filePath());
         
         if (!file.exists()) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).build();
         }
 
         FileSystemResource fileResource = new FileSystemResource(file);
-        MediaType contentType = resource.getFileType() == null
+        MediaType contentType = resource.fileType() == null
             ? MediaType.APPLICATION_OCTET_STREAM
-            : MediaType.parseMediaType(resource.getFileType());
+            : MediaType.parseMediaType(resource.fileType());
 
         return ResponseEntity.ok()
             .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.attachment()
-                .filename(resource.getFileName())
+                .filename(resource.fileName())
                 .build().toString())
             .contentType(contentType)
             .body(fileResource);

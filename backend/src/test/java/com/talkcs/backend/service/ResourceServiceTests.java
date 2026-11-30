@@ -5,6 +5,7 @@ import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.*;
 import com.talkcs.backend.testsupport.SecurityTestSupport;
 import org.junit.jupiter.api.AfterEach;
+import com.talkcs.backend.dto.ResourceDownload;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -13,6 +14,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
 
@@ -62,8 +64,21 @@ class ResourceServiceTests {
     }
 
     @Test
-    void getResourceFile_throwsWhenMissing() {
+    void getDownload_throwsWhenMissing() {
         when(resourceRepository.findById(99L)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> resourceService.getResourceFile(99L)).hasMessage("Resource not found");
+        assertThatThrownBy(() -> resourceService.getDownload(99L)).hasMessage("Resource not found");
+    }
+
+    @Test
+    void getDownload_returnsPathNameAndType() {
+        Resource r = Resource.builder().id(3L).filePath("uploads/x_notes.pdf")
+            .fileName("notes.pdf").fileType("application/pdf").build();
+        when(resourceRepository.findById(3L)).thenReturn(Optional.of(r));
+
+        ResourceDownload d = resourceService.getDownload(3L);
+
+        assertThat(d.filePath()).isEqualTo("uploads/x_notes.pdf");
+        assertThat(d.fileName()).isEqualTo("notes.pdf");
+        assertThat(d.fileType()).isEqualTo("application/pdf");
     }
 }

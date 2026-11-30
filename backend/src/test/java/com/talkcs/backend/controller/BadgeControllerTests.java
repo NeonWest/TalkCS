@@ -1,7 +1,6 @@
 package com.talkcs.backend.controller;
 
 import com.talkcs.backend.model.User;
-import com.talkcs.backend.repository.UserRepository;
 import com.talkcs.backend.security.JwtAuthFilter;
 import com.talkcs.backend.security.JwtUtils;
 import com.talkcs.backend.service.BadgeService;
@@ -15,7 +14,6 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.List;
-import java.util.Optional;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -28,18 +26,23 @@ class BadgeControllerTests {
 
     @Autowired private MockMvc mockMvc;
     @MockitoBean private BadgeService badgeService;
-    @MockitoBean private UserRepository userRepository;
     @MockitoBean private JwtUtils jwtUtils;
     @MockitoBean private JwtAuthFilter jwtAuthFilter;
     @MockitoBean private UserDetailsService userDetailsService;
 
     @Test
     void getBadges_returns200() throws Exception {
-        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(User.builder().id(1L).username("alice").build()));
-        when(badgeService.getAllMilestoneBadgesForUser(1L)).thenReturn(List.of());
-        when(badgeService.getSpecialBadgesForUser(1L)).thenReturn(List.of());
+        when(badgeService.getBadgesForUsername("alice")).thenReturn(List.of());
 
         mockMvc.perform(get("/api/users/alice/badges"))
             .andExpect(status().isOk());
+    }
+
+    @Test
+    void getBadges_unknownUser_returns400() throws Exception {
+        when(badgeService.getBadgesForUsername("ghost")).thenThrow(new RuntimeException("User not found"));
+
+        mockMvc.perform(get("/api/users/ghost/badges"))
+            .andExpect(status().isBadRequest());
     }
 }

@@ -7,6 +7,9 @@ import com.talkcs.backend.model.ChatMessage;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.ChatConversationRepository;
 import com.talkcs.backend.repository.ChatMessageRepository;
+import com.talkcs.backend.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
@@ -23,6 +26,42 @@ public class ChatService {
     private final ChatConversationRepository convRepo;
     private final ChatMessageRepository msgRepo;
     private final SimpMessagingTemplate messagingTemplate;
+    private final UserRepository userRepository;
+
+    public List<ChatConversationResponse> getConversationsForCurrentUser() {
+        return getConversations(currentUser());
+    }
+
+    /** Opens (or creates) the conversation of the current user with another user. */
+    public ChatConversationResponse openConversation(String username) {
+        User me = currentUser();
+        User other = userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        ChatConversation conv = getOrCreate(me, other);
+        return toConvResponse(conv, me);
+    }
+
+    /** Messages of a conversation of the current user; opening it marks them as read. */
+    public List<ChatMessageResponse> readMessages(Long conversationId) {
+        User me = currentUser();
+        ChatConversation conv = convRepo.findById(conversationId)
+                .orElseThrow(() -> new RuntimeException("Conversation not found"));
+        if (!isParticipant(conv, me)) throw new AccessDeniedException("Not a participant");
+        List<ChatMessageResponse> messages = getMessages(conversationId);
+        markRead(conversationId, me);
+        return messages;
+    }
+
+    public long getUnreadCountForCurrentUser() {
+        return getUnreadCount(currentUser());
+    }
+
+    /** Sends a message over STOMP; the sender is identified by the e-mail of the principal. */
+    public void sendMessage(Long conversationId, String senderEmail, String content) {
+        User sender = userRepository.findByEmail(senderEmail)
+                .orElseThrow(() -> new RuntimeException("User not found"));
+        sendMessage(conversationId, sender, content);
+    }
 
     public ChatConversation getOrCreate(User me, User other) {
         User a = me.getId() < other.getId() ? me : other;
@@ -56,9 +95,7 @@ public class ChatService {
         ChatConversation conv = convRepo.findById(conversationId)
                 .orElseThrow(() -> new RuntimeException("Conversation not found"));
 
-        boolean isMember = conv.getUserA().getId().equals(sender.getId())
-                || conv.getUserB().getId().equals(sender.getId());
-        if (!isMember) throw new RuntimeException("Not a participant");
+        if (!isParticipant(conv, sender)) throw new RuntimeException("Not a participant");
 
         User recipient = conv.getUserA().getId().equals(sender.getId())
                 ? conv.getUserB() : conv.getUserA();
@@ -73,6 +110,16 @@ public class ChatService {
         ChatMessageResponse response = toMsgResponse(msg);
         messagingTemplate.convertAndSend("/topic/user/" + recipient.getId() + "/messages", response);
         messagingTemplate.convertAndSend("/topic/user/" + sender.getId() + "/messages", response);
+    }
+
+    private boolean isParticipant(ChatConversation conv, User user) {
+        return conv.getUserA().getId().equals(user.getId())
+                || conv.getUserB().getId().equals(user.getId());
+    }
+
+    private User currentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
     }
 
     private ChatConversationResponse toConvResponse(ChatConversation c, User me) {

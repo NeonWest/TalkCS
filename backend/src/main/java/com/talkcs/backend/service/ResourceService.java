@@ -1,6 +1,7 @@
 package com.talkcs.backend.service;
 
 import com.talkcs.backend.dto.ResourceResponse;
+import com.talkcs.backend.dto.ResourceDownload;
 import com.talkcs.backend.model.Category;
 import com.talkcs.backend.model.Resource;
 import com.talkcs.backend.model.User;
@@ -111,9 +112,10 @@ public class ResourceService {
         return toResponse(saved);
     }
 
-    public Resource getResourceFile(Long id) {
-        return resourceRepository.findById(id)
+    public ResourceDownload getDownload(Long id) {
+        Resource resource = resourceRepository.findById(id)
             .orElseThrow(() -> new RuntimeException("Resource not found"));
+        return new ResourceDownload(resource.getFilePath(), resource.getFileName(), resource.getFileType());
     }
 
     public void deleteResource(Long id) {

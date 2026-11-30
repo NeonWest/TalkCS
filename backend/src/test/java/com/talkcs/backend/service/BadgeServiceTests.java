@@ -30,6 +30,7 @@ class BadgeServiceTests {
     @Mock private PostRepository postRepository;
     @Mock private CommentRepository commentRepository;
     @Mock private CategoryReputationRepository categoryReputationRepository;
+    @Mock private UserRepository userRepository;
     @InjectMocks private BadgeService badgeService;
 
     @Test
@@ -91,6 +92,27 @@ class BadgeServiceTests {
         List<BadgeResponse> out = badgeService.getAllMilestoneBadgesForUser(1L);
         assertThat(out).hasSize(2);
         assertThat(out.stream().filter(BadgeResponse::isEarned).count()).isEqualTo(1L);
+    }
+
+    @Test
+    void getBadgesForUsername_returnsMilestonesFollowedBySpecials() {
+        Badge milestone = Badge.builder().id(1L).name("First Post").type(BadgeType.MILESTONE).build();
+        Badge special = Badge.builder().id(9L).name("First Accepted Answer").type(BadgeType.SPECIAL).build();
+        when(userRepository.findByUsername("alice")).thenReturn(Optional.of(User.builder().id(1L).username("alice").build()));
+        when(badgeRepository.findByType(BadgeType.MILESTONE)).thenReturn(List.of(milestone));
+        when(userBadgeRepository.findByUserId(1L)).thenReturn(List.of(
+            UserBadge.builder().badge(special).awardedAt(java.time.LocalDateTime.now()).build()));
+
+        List<BadgeResponse> out = badgeService.getBadgesForUsername("alice");
+
+        assertThat(out).extracting(BadgeResponse::getName).containsExactly("First Post", "First Accepted Answer");
+    }
+
+    @Test
+    void getBadgesForUsername_unknownUser_throws() {
+        when(userRepository.findByUsername("ghost")).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> badgeService.getBadgesForUsername("ghost"))
+            .hasMessage("User not found");
     }
 
     @Test

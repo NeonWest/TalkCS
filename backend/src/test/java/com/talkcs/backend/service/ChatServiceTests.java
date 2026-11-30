@@ -5,6 +5,11 @@ import com.talkcs.backend.model.ChatMessage;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.ChatConversationRepository;
 import com.talkcs.backend.repository.ChatMessageRepository;
+import com.talkcs.backend.repository.UserRepository;
+import com.talkcs.backend.testsupport.SecurityTestSupport;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.security.access.AccessDeniedException;
+import static org.mockito.ArgumentMatchers.anyString;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -28,9 +33,75 @@ class ChatServiceTests {
     @Mock private ChatConversationRepository convRepo;
     @Mock private ChatMessageRepository msgRepo;
     @Mock private SimpMessagingTemplate messagingTemplate;
+    @Mock private UserRepository userRepository;
     @InjectMocks private ChatService chatService;
 
     private User u(long id) { return User.builder().id(id).username("u" + id).build(); }
+
+    private User loggedIn(long id) {
+        User me = User.builder().id(id).username("me").email("me@t.com").build();
+        SecurityTestSupport.setAuth("me@t.com");
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(me));
+        return me;
+    }
+
+    @AfterEach
+    void clearAuth() { SecurityTestSupport.clear(); }
+
+    @Test
+    void readMessages_returnsMessagesAndMarksThemRead_forParticipant() {
+        User me = loggedIn(1L);
+        ChatConversation conv = ChatConversation.builder().id(5L).userA(me).userB(u(2L)).build();
+        when(convRepo.findById(5L)).thenReturn(Optional.of(conv));
+        when(msgRepo.findByConversationIdOrderBySentAtAsc(5L)).thenReturn(List.of());
+
+        assertThat(chatService.readMessages(5L)).isEmpty();
+        verify(msgRepo).markReadForConversation(5L, 1L);
+    }
+
+    @Test
+    void readMessages_ofForeignConversation_isDenied() {
+        loggedIn(1L);
+        ChatConversation conv = ChatConversation.builder().id(6L).userA(u(2L)).userB(u(3L)).build();
+        when(convRepo.findById(6L)).thenReturn(Optional.of(conv));
+
+        assertThatThrownBy(() -> chatService.readMessages(6L)).isInstanceOf(AccessDeniedException.class);
+        verify(msgRepo, never()).findByConversationIdOrderBySentAtAsc(any());
+        verify(msgRepo, never()).markReadForConversation(any(), any());
+    }
+
+    @Test
+    void openConversation_createsConversationWithTheOtherUser() {
+        User me = loggedIn(1L);
+        User bob = u(2L);
+        when(userRepository.findByUsername("bob")).thenReturn(Optional.of(bob));
+        when(convRepo.findByUserAAndUserB(me, bob)).thenReturn(Optional.empty());
+        when(convRepo.save(any())).thenAnswer(inv -> {
+            ChatConversation c = inv.getArgument(0);
+            c.setId(7L);
+            return c;
+        });
+        when(msgRepo.findByConversationIdOrderBySentAtAsc(7L)).thenReturn(List.of());
+
+        var response = chatService.openConversation("bob");
+
+        assertThat(response.getId()).isEqualTo(7L);
+        assertThat(response.getOtherUsername()).isEqualTo("u2");
+        assertThat(response.getLastMessage()).isNull();
+    }
+
+    @Test
+    void sendMessage_byPrincipalEmail_resolvesTheSender() {
+        User sender = User.builder().id(1L).username("s").email("s@t.com").build();
+        ChatConversation conv = ChatConversation.builder().id(10L).userA(sender).userB(u(2L)).build();
+        when(userRepository.findByEmail("s@t.com")).thenReturn(Optional.of(sender));
+        when(convRepo.findById(10L)).thenReturn(Optional.of(conv));
+        when(msgRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        chatService.sendMessage(10L, "s@t.com", "hi");
+
+        verify(messagingTemplate, times(2)).convertAndSend(anyString(), any(Object.class));
+    }
 
     @Test
     void getOrCreate_normalizesUserOrder() {
