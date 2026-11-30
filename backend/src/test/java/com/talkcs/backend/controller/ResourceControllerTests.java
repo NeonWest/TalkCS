@@ -4,10 +4,7 @@ import com.talkcs.backend.security.JwtAuthFilter;
 import com.talkcs.backend.security.JwtUtils;
 import com.talkcs.backend.service.ResourceService;
 import com.talkcs.backend.dto.ResourceDownload;
-import org.junit.jupiter.api.io.TempDir;
 import org.springframework.security.test.context.support.WithMockUser;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -58,14 +55,11 @@ class ResourceControllerTests {
         verify(resourceService).deleteResource(1L);
     }
 
-    @TempDir Path tempDir;
-
     @Test
     @WithMockUser
     void download_existingFile_isSentAsAttachment() throws Exception {
-        Path file = Files.writeString(tempDir.resolve("stored_notes.pdf"), "pdf-bytes");
         when(resourceService.getDownload(1L))
-            .thenReturn(new ResourceDownload(file.toString(), "notes.pdf", "application/pdf"));
+            .thenReturn(new ResourceDownload("pdf-bytes".getBytes(), "notes.pdf", "application/pdf"));
 
         mockMvc.perform(get("/api/resources/1/download"))
             .andExpect(status().isOk())
@@ -77,8 +71,7 @@ class ResourceControllerTests {
     @Test
     @WithMockUser
     void download_withoutStoredType_isSentAsOctetStream() throws Exception {
-        Path file = Files.writeString(tempDir.resolve("stored_data.bin"), "x");
-        when(resourceService.getDownload(2L)).thenReturn(new ResourceDownload(file.toString(), "data.bin", null));
+        when(resourceService.getDownload(2L)).thenReturn(new ResourceDownload("x".getBytes(), "data.bin", null));
 
         mockMvc.perform(get("/api/resources/2/download"))
             .andExpect(status().isOk())
@@ -87,9 +80,9 @@ class ResourceControllerTests {
 
     @Test
     @WithMockUser
-    void download_fileMissingOnDisk_returns404() throws Exception {
+    void download_fileMissing_returns404() throws Exception {
         when(resourceService.getDownload(3L))
-            .thenReturn(new ResourceDownload(tempDir.resolve("gone.pdf").toString(), "gone.pdf", "application/pdf"));
+            .thenReturn(new ResourceDownload(null, "gone.pdf", "application/pdf"));
 
         mockMvc.perform(get("/api/resources/3/download")).andExpect(status().isNotFound());
     }

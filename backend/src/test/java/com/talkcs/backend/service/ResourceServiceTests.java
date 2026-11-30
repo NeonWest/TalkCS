@@ -26,6 +26,7 @@ class ResourceServiceTests {
     @Mock private UserRepository userRepository;
     @Mock private CategoryRepository categoryRepository;
     @Mock private VoteRepository voteRepository;
+    @Mock private com.talkcs.backend.repository.StoredFileRepository storedFileRepository;
     @InjectMocks private ResourceService resourceService;
 
     @AfterEach
@@ -71,14 +72,16 @@ class ResourceServiceTests {
     }
 
     @Test
-    void getDownload_returnsPathNameAndType() {
-        Resource r = Resource.builder().id(3L).filePath("uploads/x_notes.pdf")
+    void getDownload_returnsStoredContentsNameAndType() {
+        Resource r = Resource.builder().id(3L).fileId(30L)
             .fileName("notes.pdf").fileType("application/pdf").build();
         when(resourceRepository.findById(3L)).thenReturn(Optional.of(r));
+        when(storedFileRepository.findById(30L)).thenReturn(Optional.of(
+            com.talkcs.backend.model.StoredFile.of("pdf-bytes".getBytes(), "application/pdf")));
 
         ResourceDownload d = resourceService.getDownload(3L);
 
-        assertThat(d.filePath()).isEqualTo("uploads/x_notes.pdf");
+        assertThat(new String(d.data())).isEqualTo("pdf-bytes");
         assertThat(d.fileName()).isEqualTo("notes.pdf");
         assertThat(d.fileType()).isEqualTo("application/pdf");
     }
@@ -95,5 +98,13 @@ class ResourceServiceTests {
             .hasMessage("Category is archived");
         verifyNoInteractions(file);
         verify(resourceRepository, never()).save(any());
+    }
+
+    @Test
+    void getDownload_legacyFileMissingOnDisk_hasNoData() {
+        Resource r = Resource.builder().id(4L).filePath("uploads/does-not-exist.pdf").fileName("old.pdf").build();
+        when(resourceRepository.findById(4L)).thenReturn(Optional.of(r));
+
+        assertThat(resourceService.getDownload(4L).data()).isNull();
     }
 }

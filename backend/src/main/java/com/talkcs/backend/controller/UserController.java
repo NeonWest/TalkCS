@@ -1,9 +1,9 @@
 package com.talkcs.backend.controller;
+import org.springframework.core.io.ByteArrayResource;
 import com.talkcs.backend.dto.*;
 import com.talkcs.backend.service.*;
 import com.talkcs.backend.service.PostService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -75,11 +75,12 @@ public class UserController {
     @GetMapping("/{username}/avatar")
     public ResponseEntity<org.springframework.core.io.Resource> getAvatar(@PathVariable String username) {
         try {
-            Path path = userservice.getAvatarPath(username);
-            org.springframework.core.io.Resource resource = new UrlResource(path.toUri());
-            if (!resource.exists()) return ResponseEntity.notFound().build();
-            String contentType = path.toString().toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
-            return ResponseEntity.ok().contentType(MediaType.parseMediaType(contentType)).body(resource);
+            FileContent avatar = userservice.getAvatar(username);
+            if (avatar == null) return ResponseEntity.notFound().build();
+            MediaType type = avatar.contentType() != null && avatar.contentType().startsWith("image/")
+                ? MediaType.parseMediaType(avatar.contentType())
+                : MediaType.IMAGE_JPEG;
+            return ResponseEntity.ok().contentType(type).body(new ByteArrayResource(avatar.data()));
         } catch (Exception e) {
             return ResponseEntity.notFound().build();
         }

@@ -31,7 +31,11 @@ public class Resource {
     private String fileName;
     private String fileType;
     private Long fileSize;
+    /** Location on disk of files uploaded before file contents were stored in the database. */
     private String filePath;
+
+    /** Id of the StoredFile with the contents (null for files uploaded before that). */
+    private Long fileId;
     private LocalDateTime createdAt;
 
     @ManyToOne(fetch = FetchType.LAZY)

@@ -1,4 +1,5 @@
 package com.talkcs.backend.service;
+import org.springframework.transaction.annotation.Transactional;
 import com.talkcs.backend.dto.*;
 import com.talkcs.backend.repository.*;
 import com.talkcs.backend.model.*;
@@ -11,10 +12,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -24,6 +23,7 @@ public class UserService {
     private final CommentRepository commentrepository;
     private final FollowRepository followRepository;
     private final NotificationService notificationService;
+    private final StoredFileRepository storedFileRepository;
 
     public List<UserResponse> searchUsersForChat(String query) {
         String currentEmail = SecurityContextHolder.getContext().getAuthentication().getName();
@@ -86,20 +86,35 @@ public class UserService {
     public String uploadAvatar(MultipartFile file) throws IOException {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userrepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
-        Path dir = Paths.get("uploads/avatars/");
-        Files.createDirectories(dir);
-        String filename = UUID.randomUUID() + "_" + file.getOriginalFilename();
-        Files.copy(file.getInputStream(), dir.resolve(filename), StandardCopyOption.REPLACE_EXISTING);
-        user.setAvatarUrl(filename);
+        // Stored in the database, so it survives restarts; replacing it removes the old one
+        Long previous = user.getAvatarFileId();
+        user.setAvatarFileId(storedFileRepository.save(StoredFile.of(file.getBytes(), file.getContentType())).getId());
+        user.setAvatarUrl(file.getOriginalFilename() != null ? file.getOriginalFilename() : "avatar");
         userrepository.save(user);
+        if (previous != null) storedFileRepository.deleteById(previous);
         return "/api/users/" + user.getUsername() + "/avatar";
     }
 
-    public Path getAvatarPath(String username) {
+    /** The user's avatar image, or null if there is none. */
+    @Transactional(readOnly = true)
+    public FileContent getAvatar(String username) {
         User user = userrepository.findByUsername(username)
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        if (user.getAvatarUrl() == null) throw new RuntimeException("No avatar");
-        return Paths.get("uploads/avatars/" + user.getAvatarUrl());
+        if (user.getAvatarFileId() != null) {
+            return storedFileRepository.findById(user.getAvatarFileId())
+                    .map(f -> new FileContent(f.getData(), f.getContentType()))
+                    .orElse(null);
+        }
+        if (user.getAvatarUrl() == null) return null;
+        // Avatars uploaded before they were stored in the database are still read from disk
+        Path path = Paths.get("uploads/avatars/" + user.getAvatarUrl());
+        try {
+            if (!Files.exists(path)) return null;
+            String type = path.toString().toLowerCase().endsWith(".png") ? "image/png" : "image/jpeg";
+            return new FileContent(Files.readAllBytes(path), type);
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     public static int getLevelNumber(int rep) {

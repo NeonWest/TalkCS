@@ -28,6 +28,7 @@ class UserServiceTests {
     @Mock private CommentRepository commentrepository;
     @Mock private FollowRepository followRepository;
     @Mock private NotificationService notificationService;
+    @Mock private com.talkcs.backend.repository.StoredFileRepository storedFileRepository;
     @InjectMocks private UserService userService;
 
     @AfterEach

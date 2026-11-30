@@ -1,5 +1,5 @@
 package com.talkcs.backend.dto;
 
-/** What the download endpoint needs to stream an uploaded file. */
-public record ResourceDownload(String filePath, String fileName, String fileType) {
+/** A resource file to download: its contents (null if missing), original name and type. */
+public record ResourceDownload(byte[] data, String fileName, String fileType) {
 }

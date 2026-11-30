@@ -90,8 +90,9 @@ and a `render.yaml` Blueprint that creates a free web service and a free Postgre
    `UPDATE users SET role='ADMIN' WHERE email='you@example.com';`
 
 Limits of the free plan: the service sleeps after 15 minutes without traffic (the first
-request then takes about a minute), the free database expires after 30 days, and uploaded
-files (avatars, resources) are lost when the service restarts. With Resend's test sender,
+request then takes about a minute), and the free database (1 GB) expires after 30 days.
+Uploaded files (resources and avatars) are stored in the database, so they survive restarts
+and redeploys like all other data. With Resend's test sender,
 emails only reach the Resend account owner's address; set `MAIL_LOG_LINKS=true` in the
 service's environment to find confirmation links in the Render logs.
 

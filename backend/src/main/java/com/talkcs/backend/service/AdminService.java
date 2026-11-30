@@ -26,6 +26,7 @@ public class AdminService {
     private final CommentRepository commentRepository;
     private final ResourceRepository resourceRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
+    private final StoredFileRepository storedFileRepository;
 
     public AdminStatsResponse getStats() {
         LocalDateTime weekAgo = LocalDateTime.now().minusDays(7);
@@ -114,7 +115,9 @@ public class AdminService {
         user.setEmail("deleted_" + userId + "@deleted.invalid");
         user.setPassword("");
         user.setBio(null);
+        if (user.getAvatarFileId() != null) storedFileRepository.deleteById(user.getAvatarFileId());
         user.setAvatarUrl(null);
+        user.setAvatarFileId(null);
         user.setRole("STUDENT");
         userRepository.save(user);
     }

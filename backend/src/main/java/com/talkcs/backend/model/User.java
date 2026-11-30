@@ -36,5 +36,9 @@ public class User{
     @Column(columnDefinition = "TEXT")
     private String bio;
 
+    /** Original file name of the avatar; non-null when the user has one. */
     private String avatarUrl;
+
+    /** Id of the StoredFile with the avatar image (null for none, or an avatar on disk). */
+    private Long avatarFileId;
 }

@@ -4,6 +4,8 @@ import com.talkcs.backend.dto.ResourceResponse;
 import com.talkcs.backend.dto.ResourceDownload;
 import com.talkcs.backend.model.Category;
 import com.talkcs.backend.model.Resource;
+import com.talkcs.backend.model.StoredFile;
+import com.talkcs.backend.repository.StoredFileRepository;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.model.Vote;
 import com.talkcs.backend.repository.CategoryRepository;
@@ -11,6 +13,7 @@ import com.talkcs.backend.repository.ResourceRepository;
 import com.talkcs.backend.repository.UserRepository;
 import com.talkcs.backend.repository.VoteRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -20,10 +23,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -32,8 +33,8 @@ public class ResourceService {
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
     private final VoteRepository voteRepository;
+    private final StoredFileRepository storedFileRepository;
 
-    private static final String UPLOAD_DIR = "uploads/";
 
     private int getVoteScore(Long resourceId) {
         return voteRepository.countByResourceIdAndValue(resourceId, 1) -
@@ -95,10 +96,8 @@ public class ResourceService {
             throw new RuntimeException("Category is archived");
         }
 
-        Files.createDirectories(Paths.get(UPLOAD_DIR));
-        String uniqueFileName = UUID.randomUUID() + "_" + file.getOriginalFilename();
-        Path filePath = Paths.get(UPLOAD_DIR + uniqueFileName);
-        Files.copy(file.getInputStream(), filePath, StandardCopyOption.REPLACE_EXISTING);
+        // The contents go into the database, so uploads survive restarts on temporary disks
+        StoredFile stored = storedFileRepository.save(StoredFile.of(file.getBytes(), file.getContentType()));
 
         Resource saved = resourceRepository.save(Resource.builder()
             .title(title)
@@ -106,7 +105,7 @@ public class ResourceService {
             .fileName(file.getOriginalFilename())
             .fileType(file.getContentType())
             .fileSize(file.getSize())
-            .filePath(filePath.toString())
+            .fileId(stored.getId())
             .createdAt(LocalDateTime.now())
             .uploader(uploader)
             .category(category)
@@ -115,10 +114,25 @@ public class ResourceService {
         return toResponse(saved);
     }
 
+    @Transactional(readOnly = true)
     public ResourceDownload getDownload(Long id) {
         Resource resource = resourceRepository.findById(id)
             .orElseThrow(() -> new RuntimeException("Resource not found"));
-        return new ResourceDownload(resource.getFilePath(), resource.getFileName(), resource.getFileType());
+        byte[] data = resource.getFileId() != null
+            ? storedFileRepository.findById(resource.getFileId()).map(StoredFile::getData).orElse(null)
+            : readLegacyFile(resource.getFilePath());
+        return new ResourceDownload(data, resource.getFileName(), resource.getFileType());
+    }
+
+    /** Files uploaded before contents were stored in the database are still read from disk. */
+    private static byte[] readLegacyFile(String filePath) {
+        if (filePath == null) return null;
+        try {
+            Path path = Paths.get(filePath);
+            return Files.exists(path) ? Files.readAllBytes(path) : null;
+        } catch (IOException e) {
+            return null;
+        }
     }
 
     public void deleteResource(Long id) {
@@ -134,9 +148,15 @@ public class ResourceService {
             throw new RuntimeException("Unauthorized");
         }
 
-        try {
-            Files.deleteIfExists(Paths.get(resource.getFilePath()));
-        } catch (IOException ignored) {
+        // Remove the contents with the resource (legacy files from disk)
+        if (resource.getFileId() != null) {
+            storedFileRepository.deleteById(resource.getFileId());
+        }
+        if (resource.getFilePath() != null) {
+            try {
+                Files.deleteIfExists(Paths.get(resource.getFilePath()));
+            } catch (IOException ignored) {
+            }
         }
 
         resourceRepository.delete(resource);
