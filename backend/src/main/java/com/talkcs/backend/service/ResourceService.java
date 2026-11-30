@@ -91,6 +91,9 @@ public class ResourceService {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User uploader = userRepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
         Category category = categoryRepository.findById(categoryId).orElseThrow(() -> new RuntimeException("Category not found"));
+        if (category.isArchived()) {
+            throw new RuntimeException("Category is archived");
+        }
 
         Files.createDirectories(Paths.get(UPLOAD_DIR));
         String uniqueFileName = UUID.randomUUID() + "_" + file.getOriginalFilename();

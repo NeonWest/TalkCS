@@ -23,6 +23,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.never;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -65,5 +67,27 @@ class CommentControllerTests {
         when(commentservice.deleteComment(1L)).thenReturn(1L);
         mockMvc.perform(delete("/api/comments/1")).andExpect(status().isNoContent());
         verify(commentservice).deleteComment(1L);
+    }
+
+    @Test
+    void editComment_broadcastsToStoredPost() throws Exception {
+        CommentRequest req = new CommentRequest();
+        req.setPostId(999L); req.setBody("edited");
+        when(commentservice.editComment(eq(1L), any()))
+            .thenReturn(CommentResponse.builder().id(1L).postId(5L).body("edited").build());
+
+        mockMvc.perform(put("/api/comments/1")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isOk());
+        verify(messagingTemplate).convertAndSend(eq("/topic/post/5"), any(Object.class));
+        verify(messagingTemplate, never()).convertAndSend(eq("/topic/post/999"), any(Object.class));
+    }
+
+    @Test
+    void deleteComment_broadcastsToPostFromService() throws Exception {
+        when(commentservice.deleteComment(1L)).thenReturn(7L);
+        mockMvc.perform(delete("/api/comments/1")).andExpect(status().isNoContent());
+        verify(messagingTemplate).convertAndSend(eq("/topic/post/7"), any(Object.class));
     }
 }

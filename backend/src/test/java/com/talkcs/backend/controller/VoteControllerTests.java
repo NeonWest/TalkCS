@@ -16,6 +16,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -62,5 +63,16 @@ class VoteControllerTests {
                 .content(objectMapper.writeValueAsString(req)))
             .andExpect(status().isOk());
         verify(voteservice).voteOnResource(3L, 1);
+    }
+
+    @Test
+    void votesOtherThanPlusOrMinusOne_return400() throws Exception {
+        for (String path : new String[] {"/api/votes/post/1", "/api/votes/comment/1", "/api/votes/resource/1"}) {
+            for (String body : new String[] {"{\"value\":0}", "{\"value\":5}", "{\"value\":-3}", "{}"}) {
+                mockMvc.perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body))
+                    .andExpect(status().isBadRequest());
+            }
+        }
+        verifyNoInteractions(voteservice);
     }
 }

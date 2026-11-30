@@ -33,6 +33,7 @@ class CommentServiceTests {
     @Mock private BadgeService badgeService;
     @Mock private MentionService mentionService;
     @Mock private NotificationService notificationService;
+    @Mock private PostService postService;
     @InjectMocks private CommentService commentService;
 
     @AfterEach
@@ -148,5 +149,65 @@ class CommentServiceTests {
 
         Map<String, Object> result = commentService.getCommentsByPostId(5L, 0, 10);
         assertThat(result.get("totalItems")).isEqualTo(1L);
+    }
+
+    @Test
+    void deleteComment_leavesAcceptedAnswerOutsideSubtreeAlone() {
+        SecurityTestSupport.setAuth("a@t.com");
+        Post p = Post.builder().id(5L).build();
+        Comment target = Comment.builder().id(1L).author(author()).post(p).build();
+        p.setAcceptedAnswer(Comment.builder().id(3L).author(other()).post(p).build());
+        when(commentrepository.findById(1L)).thenReturn(Optional.of(target));
+        when(commentrepository.findByParentId(1L)).thenReturn(List.of());
+
+        commentService.deleteComment(1L);
+
+        verifyNoInteractions(postService);
+        verify(commentrepository).delete(target);
+    }
+
+    @Test
+    void createComment_rejectsParentFromAnotherPost() {
+        SecurityTestSupport.setAuth("o@t.com");
+        when(userrepository.findByEmail(any())).thenReturn(Optional.of(other()));
+        when(postrepository.findById(5L)).thenReturn(Optional.of(Post.builder().id(5L).author(author()).build()));
+        Comment foreignParent = Comment.builder().id(9L).post(Post.builder().id(6L).build()).build();
+        when(commentrepository.findById(9L)).thenReturn(Optional.of(foreignParent));
+
+        CommentRequest req = new CommentRequest();
+        req.setPostId(5L); req.setBody("x"); req.setParentId(9L);
+        assertThatThrownBy(() -> commentService.createComment(req))
+            .hasMessage("Parent comment belongs to a different post");
+        verify(commentrepository, never()).save(any());
+    }
+
+    @Test
+    void editComment_responseCarriesStoredPostId() {
+        SecurityTestSupport.setAuth("a@t.com");
+        Comment c = Comment.builder().id(1L).author(author()).post(Post.builder().id(5L).build()).body("old").build();
+        when(commentrepository.findById(1L)).thenReturn(Optional.of(c));
+        when(commentrepository.save(c)).thenReturn(c);
+
+        CommentRequest req = new CommentRequest();
+        req.setPostId(999L); req.setBody("new");
+        assertThat(commentService.editComment(1L, req).getPostId()).isEqualTo(5L);
+    }
+
+    @Test
+    void deleteComment_clearsAcceptedAnswerInSubtreeAndVotes() {
+        SecurityTestSupport.setAuth("a@t.com");
+        Post p = Post.builder().id(5L).build();
+        Comment parent = Comment.builder().id(1L).author(author()).post(p).build();
+        Comment reply = Comment.builder().id(2L).author(other()).post(p).parent(parent).build();
+        p.setAcceptedAnswer(reply);
+        when(commentrepository.findById(1L)).thenReturn(Optional.of(parent));
+        when(commentrepository.findByParentId(1L)).thenReturn(List.of(reply));
+        when(commentrepository.findByParentId(2L)).thenReturn(List.of());
+
+        commentService.deleteComment(1L);
+
+        verify(postService).clearAcceptedAnswer(p);
+        verify(voteRepository).deleteByCommentIdIn(List.of(1L, 2L));
+        verify(commentrepository).delete(parent);
     }
 }

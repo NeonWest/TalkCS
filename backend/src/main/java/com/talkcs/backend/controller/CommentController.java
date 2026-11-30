@@ -28,7 +28,7 @@ public class CommentController{
     @PostMapping
     public ResponseEntity<CommentResponse> createComment(@Valid @RequestBody CommentRequest request){
         CommentResponse response = commentservice.createComment(request);
-        messagingTemplate.convertAndSend("/topic/post/" + request.getPostId(),
+        messagingTemplate.convertAndSend("/topic/post/" + response.getPostId(),
                 (Object) Map.of("action", "created", "comment", response));
         return ResponseEntity.ok(response);
     }
@@ -36,7 +36,7 @@ public class CommentController{
     @PutMapping("/{id}")
     public ResponseEntity<CommentResponse> editComment(@PathVariable Long id, @Valid @RequestBody CommentRequest request) {
         CommentResponse response = commentservice.editComment(id, request);
-        messagingTemplate.convertAndSend("/topic/post/" + request.getPostId(),
+        messagingTemplate.convertAndSend("/topic/post/" + response.getPostId(),
                 (Object) Map.of("action", "updated", "comment", response));
         return ResponseEntity.ok(response);
     }

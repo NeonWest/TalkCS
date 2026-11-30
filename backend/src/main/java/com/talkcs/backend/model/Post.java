@@ -2,6 +2,8 @@ package com.talkcs.backend.model;
 
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -51,6 +53,7 @@ public class Post{
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "accepted_answer_id")
+    @OnDelete(action = OnDeleteAction.SET_NULL)
     private Comment acceptedAnswer;
 
 }
