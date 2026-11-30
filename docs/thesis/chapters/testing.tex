@@ -20,13 +20,13 @@ complete stack. Table~\ref{tab:test-levels} gives an overview.
     \toprule
     \textbf{Level} & \textbf{Tools and scope} & \textbf{Classes / files} & \textbf{Tests} \\
     \midrule
-    Backend unit tests & JUnit 5, Mockito; services and other classes with mocked dependencies & 24 & 144 \\
-    Backend controller tests & \code{@WebMvcTest}, MockMvc; HTTP layer with mocked services & 14 & 71 \\
-    Backend repository tests & \code{@DataJpaTest}, H2; JPA queries & 8 & 25 \\
-    Backend integration tests & \code{@SpringBootTest}; full application context & 4 & 12 \\
+    Backend unit tests & JUnit 5, Mockito; services and other classes with mocked dependencies & 31 & 250 \\
+    Backend controller tests & \code{@WebMvcTest}, MockMvc; HTTP layer with mocked services & 14 & 88 \\
+    Backend repository tests & \code{@DataJpaTest}, H2; JPA queries & 9 & 34 \\
+    Backend integration tests & \code{@SpringBootTest}; full application context & 9 & 38 \\
     \midrule
-    Frontend API client tests & Vitest; Axios mocked & 15 & 65 \\
-    Frontend page, hook and component tests & Vitest, React Testing Library, jsdom & 14 & 42 \\
+    Frontend API client tests & Vitest; Axios mocked & 15 & 66 \\
+    Frontend page, hook and component tests & Vitest, React Testing Library, jsdom & 20 & 82 \\
     \bottomrule
   \end{tabularx}
   \caption{Overview of the automated test suites}
@@ -57,20 +57,33 @@ These tests run in milliseconds and check the business rules in isolation, both 
 expected behaviour and the error cases. The most important tested rules are:
 
 \begin{description}
-  \item[AuthService] registration hashes the password and returns a token; duplicate
-    e-mail addresses and usernames are rejected; login fails for unknown users and wrong
-    passwords.
+  \item[AuthService] registration starts a pending registration without creating a user;
+    duplicate e-mail addresses and usernames and reserved usernames are rejected; e-mail
+    addresses are compared in lower case; login fails for unknown users and wrong
+    passwords, and asks for confirmation only when the password of a pending
+    registration is correct.
+  \item[EmailVerificationService] (15 tests) confirming requires the token and the
+    password chosen at registration, creates the account and removes the other attempts;
+    unknown, used and expired tokens are rejected; a username or address taken in the
+    meantime is refused; resending gives the latest attempt a new link; at most one
+    e-mail per minute and three attempts per address are kept; expired attempts are
+    removed.
   \item[PasswordResetService] unknown e-mail addresses are silently ignored; a valid
     request stores a token and sends an e-mail whose link is built from the configured
     base URL; invalid, used and expired tokens are
-    rejected; a successful reset updates the password and marks the token as used.
-  \item[VoteService] self-votes are blocked; a new vote changes the author's reputation;
+    rejected; a successful reset updates the password and marks the token as used; the
+    reset e-mail escapes the link and is sent even to users who turned off e-mail
+    notifications.
+  \item[VoteService] values other than $\pm 1$ and self-votes are rejected; a new vote
+    changes the author's reputation;
     clicking the same vote again removes it; changing the direction adjusts the
     reputation by the difference.
-  \item[PostService] (13 tests) posts are created and linked to existing categories only;
-    only the author can edit; the author and administrators can delete; accepting an
-    answer updates the reputation and notifies the answerer, and is blocked for other
-    users; withdrawing an acceptance reverses the rewards; bookmarking is idempotent.
+  \item[PostService] (24 tests) posts are created and linked to existing, non-archived
+    categories only; only the author can edit; the author and administrators can delete;
+    accepting an answer updates the reputation and notifies the answerer, and is blocked
+    for other users; accepting the same answer twice, switching to another answer,
+    withdrawing an acceptance and reopening the post keep the reputation balanced, and
+    accepting one's own comment gives nothing; bookmarking is idempotent.
   \item[BadgeService] the first-post badge is awarded at the threshold and not below it;
     badges are never awarded twice; the bronze expertise badge is awarded at 50 category
     reputation.
@@ -83,9 +96,11 @@ expected behaviour and the error cases. The most important tested rules are:
   \item[ChatService] conversation participants are stored in normalized order and
     reused; messages are persisted and broadcast to both participants; non-members can
     neither send nor read messages.
-  \item[CalendarService] events of administrators are public and those of students
-    private; proposals are created as pending; approval creates a public event; rejection
-    stores the note; non-owners cannot edit events.
+  \item[CalendarService] (25 tests) events of administrators are public and those of
+    students private; proposals are created as pending; approval creates a public event,
+    and only pending proposals can be reviewed; rejection stores the note; private events
+    can be changed only by their creator and public ones only by professors and
+    administrators; archived categories accept no new events.
   \item[EmailDigestService] digests are sent only to users with recent unread
     notifications who have not opted out.
 \end{description}
@@ -97,8 +112,11 @@ Besides the services, unit tests cover the \code{WebSocketAuthInterceptor} (a ST
 \code{CONNECT} frame with a valid JWT sets the user, and a private
 \code{/topic/user/\{id\}} destination accepts only that user's subscription), the
 \code{BadgeInitializer} (the milestone badges are inserted on the first start only), the
-\code{ChatConversation} entity, and the mapping of calendar events and proposals to their
-response objects.
+\code{GlobalExceptionHandler} (validation errors become \code{field: message} text and
+database errors never reveal SQL), \code{ImageTypes} (raster images are recognized by
+their first bytes, anything else is rejected), the token check after a password reset
+(\code{UserTokenTests}), the \code{ChatConversation} entity, and the mapping of calendar
+events and proposals to their response objects.
 
 \subsection{Backend Controller Tests}
 
@@ -129,25 +147,43 @@ tags query orders tags by the number of posts using them.
 
 \subsection{Backend Integration Tests}
 
-Four test classes start the complete Spring application context with
+Nine test classes start the complete Spring application context with
 \code{@SpringBootTest}. The first one simply checks that the application context loads, which catches configuration
 errors such as missing beans or invalid properties. The second one,
 \code{UserLifecycleIntegrationTests}, exercises the whole security chain through real HTTP
 requests: it registers a new user, logs in with the same credentials, extracts the JWT
 from the response, and calls the protected \code{GET /api/users/me} endpoint with the
-token, expecting a successful response. This test passes through the real
+token, expecting a successful response. Before the login it confirms the registration
+with the token of the stored pending registration: first with a wrong password, which
+is refused, then with the right one, and then once more, which fails because the link
+works only once. This test passes through the real
 \code{JwtAuthFilter}, \code{UserLoader}, services and repositories. The third one,
 \code{CorsIntegrationTests}, sends CORS preflight requests and checks that the configured
 frontend URL and the local development server are allowed, while any other origin is
-rejected. The fourth one, \code{SpaIntegrationTests}, checks that the backend serves the
-compiled frontend: existing files such as JavaScript bundles are returned as they are,
-client-side routes such as \code{/post/5} are answered with \code{index.html}, and
-unknown paths under \code{/api} never return the frontend.
+rejected; it also checks that a request of the application's own page that arrives
+through the hosting proxy is not mistaken for a cross-site request. The fourth one,
+\code{SpaIntegrationTests}, checks that the backend serves the compiled frontend:
+existing files such as JavaScript bundles are returned as they are, client-side routes
+such as \code{/post/5} are answered with \code{index.html}, and unknown paths under
+\code{/api} never return the frontend.
+
+The other five classes check rules that span several services against the real
+database layer. \code{PostCommentIntegrityIntegrationTests} deletes posts and comments
+that have votes, bookmarks, replies and an accepted answer, and checks that accepting,
+switching, withdrawing and reopening leave the reputation balanced.
+\code{ReputationBadgesIntegrationTests} checks that an up-vote which takes a user to 50
+reputation awards the \emph{Rising Star} badge. \code{StoredFilesIntegrationTests}
+checks that resource files and avatars are stored in and removed from the database, and
+that an avatar which is not a raster image is rejected.
+\code{PasswordResetSessionIntegrationTests} checks that a token issued before a password
+reset is refused while a new login works, and \code{SecurityRulesIntegrationTests}
+checks which endpoints are public, and that a valid token of a deleted user leads to
+\code{401} rather than a server error.
 
 \subsection{Backend Test Results and Coverage}
 
-All 252 backend tests in 50 test classes pass. The complete suite runs in about nine
-seconds. Code coverage is measured with JaCoCo, which is configured in Gradle to produce
+All 410 backend tests in 63 test classes pass. The complete suite runs in about
+thirteen seconds. Code coverage is measured with JaCoCo, which is configured in Gradle to produce
 an HTML report after every test run (\code{backend/\allowbreak build/\allowbreak reports/\allowbreak jacoco/\allowbreak test/\allowbreak html}).
 Table~\ref{tab:coverage} summarizes the coverage per package.
 
@@ -158,18 +194,20 @@ Table~\ref{tab:coverage} summarizes the coverage per package.
     \toprule
     \textbf{Package} & \textbf{Instruction coverage} & \textbf{Branch coverage} \\
     \midrule
-    \code{config} & 100\% \quad (469 / 469) & 75\% \quad (12 / 16) \\
-    \code{model} & 100\% \quad (130 / 130) & 100\% \quad (2 / 2) \\
-    \code{dto} & 92\% \quad (117 / 126) & 100\% \quad (8 / 8) \\
-    \code{service} & 74\% \quad (4\,787 / 6\,456) & 65\% \quad (230 / 353) \\
-    \code{controller} & 69\% \quad (511 / 736) & 92\% \quad (13 / 14) \\
-    \code{security} & 94\% \quad (294 / 310) & 76\% \quad (23 / 30) \\
+    \code{config} & 99.6\% \quad (530 / 532) & 72.2\% \quad (13 / 18) \\
+    \code{model} & 100.0\% \quad (151 / 151) & 100.0\% \quad (8 / 8) \\
+    \code{dto} & 93.9\% \quad (138 / 147) & 100.0\% \quad (12 / 12) \\
+    \code{service} & 86.4\% \quad (6\,301 / 7\,297) & 78.1\% \quad (413 / 529) \\
+    \code{controller} & 77.2\% \quad (607 / 786) & 93.8\% \quad (15 / 16) \\
+    \code{security} & 94.4\% \quad (452 / 479) & 81.7\% \quad (49 / 60) \\
+    \code{repository} & 100.0\% \quad (21 / 21) & 100.0\% \quad (2 / 2) \\
     \midrule
-    \textbf{Total} & \textbf{76\%} \quad (6\,311 / 8\,235) & \textbf{68\%} \quad (288 / 423) \\
+    \textbf{Total} & \textbf{87.1\%} \quad (8\,203 / 9\,421) & \textbf{79.4\%} \quad (512 / 645) \\
     \bottomrule
   \end{tabular}
-  \caption{Backend code coverage measured with JaCoCo (covered / total in parentheses;
-    the total also includes the application class)}
+  \caption{Backend code coverage measured with JaCoCo, rounded to one decimal (covered /
+    total in parentheses; the total also includes the application class). The
+    \code{repository} row is the default method of \code{UserRepository}.}
   \label{tab:coverage}
 \end{table}
 
@@ -179,17 +217,17 @@ conditional expressions: every decision has two outcomes, and an outcome is cove
 at least one test has taken it. The two numbers can therefore differ considerably,
 especially in packages that contain only a few decisions, where a single untested outcome
 changes the percentage by a large step. The \code{config} package, for example, executes
-all of its instructions, but four of its sixteen branch outcomes, all in the path checks
-of the frontend fallback (\code{SpaConfig}), are not taken, which gives 75\%. The
-\code{controller} package has only 14 branch outcomes, of which a single one is untested;
-its instruction coverage is lower because the controller tests do not call every
-endpoint.
+almost all of its instructions, but five of its eighteen branch outcomes are not taken,
+four of them in the path checks of the frontend fallback (\code{SpaConfig}), which gives
+72.2\%. The \code{controller} package has only 16 branch outcomes, of which a single
+one is untested; its instruction coverage is lower because the controller tests do not
+call every endpoint.
 
-The \code{service} package contains most of the decisions of the application (353 branch
+The \code{service} package contains most of the decisions of the application (529 branch
 outcomes) and the largest number of tests; its remaining gaps are spread over the larger
-services, most of all \code{PostService}. In the \code{security} package, the untested
-branch outcomes are in the WebSocket interceptor (5 of 24) and the JWT filter (2 of 6),
-which is also exercised by the integration tests through the real filter chain.
+services. In the \code{security} package, the eleven untested branch outcomes are spread
+over the WebSocket interceptor, \code{JwtUtils} and the JWT filter, which is also
+exercised by the integration tests through the real filter chain.
 
 \screenshot{backend-tests}{Gradle test report of the backend test suite}{fig:backend-tests}{0.85}
 
@@ -224,11 +262,14 @@ Table~\ref{tab:fe-tests} lists the covered components.
     \toprule
     \textbf{Component} & \textbf{Tests covered} \\
     \midrule
-    \code{LoginPage} & Renders inputs; validation errors on empty submit; calls the login API on valid input; shows an error on failed login \\
-    \code{RegisterPage} & Renders fields; minimum length error for short passwords; calls the register API on valid input \\
+    \code{LoginPage} & Renders inputs; validation errors on empty submit; calls the login API on valid input; shows an error on failed login; explains an unconfirmed address and offers a new link \\
+    \code{RegisterPage} & Renders fields; minimum length error for short passwords; rejects invalid usernames; asks to confirm the e-mail address and can resend the link \\
+    \code{VerifyEmailPage} & Confirms with the token and the password; keeps the form after a wrong password; errors for invalid, expired and missing links and for a username taken meanwhile \\
     \code{ForgotPasswordPage} & Renders input; success message after submit; error on failure \\
     \code{ResetPasswordPage} & Invalid link without token; rejects mismatched and short passwords; submits valid token and password \\
     \code{SearchPage} & Prompt for empty query; calls search and shows the result count; no-results state \\
+    \code{PostPage} & Edits a post in its own category; ignores an outdated response after moving to another post; moves back a page after deleting the last comment of the last page \\
+    \code{AdminPage} & Error and \ui{Retry} instead of endless loading; refused role changes and deletions show the reason \\
     \code{BadgesPage} & Fetches and renders badges; empty badge list \\
     \code{LeaderboardPage} & Loading state; renders heading and users \\
     \code{ProtectedRoute} & Redirects unauthenticated users to \route{/login}; renders children with a token \\
@@ -236,6 +277,9 @@ Table~\ref{tab:fe-tests} lists the covered components.
     \code{usePostUpdates} & No connection without category or token; subscribes on connect; dispatches created, updated and deleted events; deactivates on unmount \\
     \code{useCommentUpdates} & No connection without post or token; refreshes when a frame arrives; deactivates on unmount \\
     \code{ThemedToaster} & Toast notifications follow the selected theme \\
+    \code{CodeBlock} & The copy button copies the code of the block \\
+    \code{markdown} & Mentions are linked outside code, e-mails and URLs; dangerous HTML is removed while code highlighting is kept \\
+    \code{dates} & Local calendar days around midnight; month steps at month ends and year boundaries \\
     \code{Button}, \code{utils} & Variants and class name merging \\
     \bottomrule
   \end{tabularx}
@@ -246,8 +290,8 @@ Table~\ref{tab:fe-tests} lists the covered components.
 The WebSocket hooks are tested by mocking the STOMP client: the tests capture the
 \code{onConnect} callback, invoke it manually, deliver fake message frames, and assert
 that the hook subscribes to the right destination, forwards the events, and deactivates
-the client when the component unmounts. In total the frontend suite contains 107 tests in
-29 files, and all of them pass.
+the client when the component unmounts. In total the frontend suite contains 148 tests in
+35 files, and all of them pass.
 
 \screenshot[!htb]{frontend-tests}{Vitest output of the frontend test suite}{fig:frontend-tests}{0.85}
 
@@ -262,7 +306,8 @@ interface in the browser. The manual tests focused on aspects that are hard to a
   \item real-time behaviour with two browsers logged in as different users (live comments,
     live post lists, chat delivery and unread counters);
   \item the role-dependent user interface for Student, Professor and Admin accounts;
-  \item the responsive layout on narrow screens using the browser's device emulation;
+  \item the responsive layout on narrow screens, from 320 pixels wide, using the
+    browser's device emulation;
   \item the dark and light themes on every page;
   \item file uploads and downloads of different types and sizes, including the 50~MB
     limit;
