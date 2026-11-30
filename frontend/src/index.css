@@ -106,3 +106,20 @@ html, body {
     scrollbar-width: none;
   }
 }
+
+/* Phones: iOS Safari zooms into any focused field under 16px and stays zoomed,
+   so the page no longer fits the screen. Unlayered, so it beats text-sm. */
+@media (max-width: 639px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+
+  /* The Markdown editor overlays highlighted text on its textarea: both must change together. */
+  .w-md-editor .w-md-editor-text-input,
+  .w-md-editor .w-md-editor-text-pre,
+  .w-md-editor .w-md-editor-text-pre > code {
+    font-size: 16px !important;
+  }
+}

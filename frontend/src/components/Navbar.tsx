@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth';
 import { useUI } from '../context/useUI';
@@ -165,8 +166,9 @@ export default function Navbar() {
                 </div>
             </div>
 
-            {/* Mobile Navigation Drawer */}
-            {isMenuOpen && (
+            {/* Mobile Navigation Drawer. Rendered into <body>: the scrolled header's
+                backdrop blur would otherwise confine this fixed overlay to the header. */}
+            {isMenuOpen && createPortal(
                 <div className="fixed inset-0 z-[200] xl:hidden">
                     <div 
                         className="absolute inset-0 bg-black/80 backdrop-blur-md animate-in fade-in duration-300"
@@ -269,7 +271,8 @@ export default function Navbar() {
                             </div>
                         )}
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
         </header>
     );
