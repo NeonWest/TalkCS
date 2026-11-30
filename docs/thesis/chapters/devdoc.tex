@@ -39,9 +39,9 @@ the presentation layer, the application layer, and the data layer:
     the WebSocket endpoint. It contains the whole business logic: authentication and
     authorization, voting and reputation, badges, similarity detection, notifications,
     e-mails and scheduled jobs.
-  \item The \textbf{data layer} consists of a PostgreSQL relational database, accessed
-    through Spring Data JPA and Hibernate, and the local file system of the server,
-    which stores uploaded resources and avatar images.
+  \item The \textbf{data layer} is a PostgreSQL relational database, accessed through
+    Spring Data JPA and Hibernate. It also stores the uploaded resources and avatar
+    images, so the server itself keeps no data on its disk.
 \end{itemize}
 
 The backend is stateless with respect to authentication: it does not keep HTTP
@@ -80,7 +80,8 @@ possible, widely used open-source components were preferred over custom solution
   \item \textbf{BCrypt:} Spring Security's \code{BCryptPasswordEncoder} hashes all
     passwords with the BCrypt function~\cite{bcrypt}.
   \item \textbf{Resend:} a transactional e-mail service, used through its Java SDK to
-    send notification and password reset e-mails~\cite{resend}.
+    send registration confirmation, notification and password reset
+    e-mails~\cite{resend}.
   \item \textbf{Lombok:} generates constructors, getters, setters and builders at compile
     time to reduce boilerplate in entities and DTOs~\cite{lombok}.
   \item \textbf{Gradle (Kotlin DSL):} the build tool, including the JaCoCo plugin for
@@ -159,8 +160,8 @@ Figure~\ref{fig:architecture}.
     user, before they reach a controller. Controllers delegate to services, which
     contain the business logic and use repositories to access the database. Services
     also publish messages to the in-memory STOMP broker and call external services.
-  \item[Data and external services] comprise the PostgreSQL database, the
-    \code{uploads/} directory for files, and the Resend e-mail API.
+  \item[Data and external services] comprise the PostgreSQL database, which also
+    holds the uploaded files, and the Resend e-mail API.
 \end{description}
 
 \subsection{Backend Layers}
@@ -208,7 +209,9 @@ user's e-mail address. The frontend stores the token in \code{localStorage}, and
 Axios interceptor attaches it as an \code{Authorization: Bearer} header to every
 following request. The \code{JwtAuthFilter} validates the signature and the expiry of
 the token, loads the user and places an authenticated principal with the user's role
-into the security context. If a token is missing or invalid on a protected endpoint,
+into the security context. The filter also rejects a token that was issued before the
+user's last password change (\code{User.passwordChangedAt}), so resetting the password
+signs out every other session. If a token is missing or invalid on a protected endpoint,
 the security configuration responds with \code{401 Unauthorized}, and the frontend
 interceptor clears the stored credentials and redirects to the login page.
 
@@ -286,12 +289,14 @@ the source layout in more detail.
     \code{backend/src/main/java/} & Java source code, package \code{com.talkcs.backend} \\
     \code{backend/src/main/resources/} & \code{application.properties} configuration \\
     \code{backend/src/test/} & JUnit tests and the test configuration \\
-    \code{backend/uploads/} & Uploaded resources and avatars (created at runtime, not versioned) \\
-    \code{backend/nixpacks.toml} & Build and start commands for deployment \\
+    \code{backend/nixpacks.toml} & Build and start commands for Nixpacks-based hosting \\
     \code{frontend/} & React application (npm project) \\
     \code{frontend/src/} & TypeScript source code and tests \\
     \code{start.sh} & Starts backend and frontend together \\
     \code{test.sh} & Runs all backend and frontend tests \\
+    \code{Dockerfile}, \code{.dockerignore} & Container image with the backend and the built frontend \\
+    \code{docker-entrypoint.sh} & Builds the database URL and the public URL from the hosting platform's variables \\
+    \code{render.yaml} & Render Blueprint: the web service and its database \\
     \code{.env} & Local secrets (not versioned) \\
     \bottomrule
   \end{tabularx}
@@ -307,11 +312,12 @@ backend/src/main/java/com/talkcs/backend/
                             SpaConfig
   controller/               14 REST controllers
   dto/                      request and response objects
-  model/                    19 JPA entities and 2 enums
+  model/                    20 JPA entities and 2 enums
   repository/               Spring Data JPA repositories
   security/                 JwtUtils, JwtAuthFilter, UserLoader,
                             WebSocketAuthInterceptor
-  service/                  20 services with the business logic
+  service/                  21 services with the business logic,
+                            ImageTypes, EmailNotVerifiedException
 
 frontend/src/
   api/                      Axios client and one module per resource
@@ -341,7 +347,9 @@ guarantee, for example, that a user can vote on a given post only once, can foll
 another user only once, and can earn a badge only once. Business rules that cannot be
 expressed as constraints, such as \emph{``users cannot vote on their own content''} or
 \emph{``only the question author may accept an answer''}, are checked in the service
-layer.
+layer. Text written by users (titles, names, descriptions, tags, notes and file names)
+is limited to 255 characters by Bean Validation annotations on the request objects, so
+overlong input is rejected with a readable message before it reaches the database.
 
 \subsection{Entity-Relationship Diagram}
 
@@ -349,7 +357,11 @@ Figure~\ref{fig:er} shows the entities of the database and their relations. For
 readability, only the primary keys, foreign keys and the most important attributes are
 shown: \textbf{PK} marks primary keys, \textbf{FK} foreign keys, and \textbf{U} unique
 columns. Column names follow Hibernate's default naming strategy, which converts the
-camel-case field names of the entities to snake case.
+camel-case field names of the entities to snake case. The \code{stored\_files} and
+\code{pending\_registrations} tables have no drawn relations: \code{resources.file\_id}
+and \code{users.avatar\_file\_id} hold the ID of a stored file without a foreign key
+(Section~\ref{sec:file-storage}), and a pending registration becomes a user only when
+it is confirmed (Section~\ref{sec:email-confirmation}).
 
 \begin{figure}[p]
   \centering
@@ -359,19 +371,33 @@ camel-case field names of the entities to snake case.
 \end{figure}
 
 \subsection{File Storage}
+\label{sec:file-storage}
 
-Uploaded files are stored on the local file system of the backend server. Resources are
-saved in the \code{uploads/} directory, avatars in \code{uploads/avatars/}. To avoid
-name collisions and path traversal through crafted file names, every file is stored
-under a new name consisting of a random UUID followed by the original name. The
-database stores the original file name, the MIME type, the size and the storage path.
+Uploaded files are stored in the database, in the \code{stored\_files} table: each
+\code{StoredFile} row holds the bytes of one file (\code{bytea}) and its content type.
+A resource references its file through \code{Resource.fileId} and stores the original
+file name, the MIME type and the size, and a user references the avatar through
+\code{User.avatarFileId}. These are plain IDs rather than JPA relations, so listing
+resources or users never loads file contents. Replacing an avatar, deleting a resource
+and deleting a user also delete the stored file.
 
-Files are never served directly from the directory. Downloads go through
+The files were originally saved in an \code{uploads/} directory of the server. Hosting
+platforms such as Render, however, give the application a temporary disk that is
+emptied on every restart and deployment, which would lose all uploads. Keeping the files
+in the database makes them as durable as the rest of the data and is backed up with it.
+Files uploaded to \code{uploads/} by an earlier version are still served from there.
+
+Files are never served directly. A resource is downloaded through the endpoint
 \code{GET /api/resources/\{id\}/download}, which looks up the resource, streams the
 file, and sets the \code{Content-Type} and \code{Content-Disposition} headers so that
 the browser saves the file under its original name. Avatars are likewise served
-through \code{GET /api/users/\{username\}/avatar}. The maximum upload size is 50~MB,
-configured through Spring's multipart settings.
+through \code{GET /api/users/\{username\}/avatar}. Both responses carry the header
+\code{X-Content-Type-Options: nosniff} and the content security policy
+\code{default-src 'none'; sandbox}, so an uploaded file can
+never run as part of the site, even if it contains HTML or script. An avatar must also
+be a PNG, JPEG, GIF or WebP image; the type is detected from the first bytes of the file
+(\code{ImageTypes}) rather than from the type the browser claims. The maximum upload size
+is 50~MB, configured through Spring's multipart settings.
 
 % =====================================================================
 \section{Backend Module Structure}
@@ -435,14 +461,15 @@ Table~\ref{tab:services} summarizes the responsibility of each service.
   \caption{Backend services}
   \label{tab:services}
   \endlastfoot
-  \code{AuthService} & Registration (uniqueness checks, BCrypt hashing) and login; issues JWTs \\
-  \code{PasswordResetService} & Creates one-hour reset tokens, e-mails reset links, resets passwords \\
+  \code{AuthService} & Registration checks (uniqueness, reserved usernames, BCrypt hashing) and login; issues JWTs \\
+  \code{EmailVerification}\allowbreak\code{Service} & Pending registrations: confirmation e-mails and their limits, confirmation, resending, hourly removal of expired ones \\
+  \code{PasswordResetService} & Creates one-hour reset tokens, e-mails reset links, resets passwords and signs out other sessions \\
   \code{CategoryService} & CRUD of categories, soft deletion (archiving) and restoring \\
   \code{PostService} & Posts with pagination and sorting, tags, status, accepted answers, bookmarks, trending posts \\
   \code{CommentService} & Threaded comments built recursively; reply and mention notifications \\
   \code{VoteService} & Voting on posts, comments and resources; global and per-category reputation \\
-  \code{ResourceService} & Upload, listing, download and deletion of resources; trending resources \\
-  \code{SearchService} & Keyword search over posts, categories and users \\
+  \code{ResourceService} & Upload (into the database), listing, download and deletion of resources; trending resources \\
+  \code{SearchService} & Keyword search over posts, categories and users, limited and sorted in the database \\
   \code{SimilarityService} & BM25-based detection of similar posts \\
   \code{TagService} & Normalizing and creating tags; popular tags \\
   \code{TagSuggestionService} & Suggesting existing tags from post text \\
@@ -454,7 +481,7 @@ Table~\ref{tab:services} summarizes the responsibility of each service.
   \code{EmailDigestService} & Scheduled daily digest of unread notifications \\
   \code{ChatService} & Conversations, messages, unread counts, real-time delivery \\
   \code{CalendarService} & Events, visibility rules and the proposal workflow \\
-  \code{AdminService} & Statistics, user management, anonymizing deletion, site configuration \\
+  \code{AdminService} & Statistics, user management, anonymizing deletion, protection of the last administrator \\
 \end{longtable}
 
 \subsection{REST API}
@@ -480,7 +507,9 @@ Tables~\ref{tab:api1} and~\ref{tab:api2} list the endpoints.
   \label{tab:api1}
   \endlastfoot
   \multicolumn{3}{@{}l}{\textit{Authentication (public)}} \\
-  POST & \url{/auth/register} & Register; returns a JWT \\
+  POST & \url{/auth/register} & Start a registration; e-mails a confirmation link \\
+  POST & \url{/auth/verify-email} & Confirm with token and password; creates the account \\
+  POST & \url{/auth/resend-verification} & Send a new confirmation link \\
   POST & \url{/auth/login} & Log in; returns a JWT \\
   POST & \url{/auth/forgot-password} & Request a reset e-mail \\
   POST & \url{/auth/reset-password} & Set a new password with a token \\
@@ -514,7 +543,7 @@ Tables~\ref{tab:api1} and~\ref{tab:api2} list the endpoints.
   POST & \url{/resources} & Upload (multipart: file, title, description, categoryId) \\
   GET & \url{/resources/{id}/download} & Download the file (public) \\
   DELETE & \url{/resources/{id}} & Delete (uploader, Professor, Admin) \\
-  GET & \url{/search?q=} & Search posts, categories, users (public) \\
+  GET & \url{/search?q=} & Search posts, categories, users; at least 2 characters (public) \\
 \end{longtable}
 
 \begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.14\textwidth} p{0.44\textwidth} >{\raggedright\arraybackslash}p{0.36\textwidth}@{}}
@@ -540,7 +569,7 @@ Tables~\ref{tab:api1} and~\ref{tab:api2} list the endpoints.
   GET & \url{/users/me} & Profile of the current user \\
   PUT & \url{/users/me}, \url{/users/me/avatar} & Update bio / upload avatar \\
   GET & \url{/users/search?q=} & Find users (for starting a chat) \\
-  GET & \url{/users/{username}/bookmarks} & Bookmarked posts \\
+  GET & \url{/users/{username}/bookmarks} & Bookmarked posts (own only) \\
   GET & \url{/users/{username}/badges} & Milestone and special badges \\
   POST, DELETE & \url{/users/{username}/follow} & Follow / unfollow \\
   \multicolumn{3}{@{}l}{\textit{Notifications and chat}} \\
@@ -551,7 +580,7 @@ Tables~\ref{tab:api1} and~\ref{tab:api2} list the endpoints.
   GET & \url{/chat/conversations/{id}/messages} & Messages; marks them read \\
   GET & \url{/chat/unread-count} & Number of unread messages \\
   \multicolumn{3}{@{}l}{\textit{Calendar}} \\
-  GET & \url{/calendar?year=\&month=\&categoryId=} & Visible events (of one month if given) \\
+  GET & \url{/calendar?year=\&month=\&categoryId=} & Visible events (of a month if \code{year} and \code{month} are given) \\
   GET & \url{/calendar/upcoming?categoryId=\&limit=} & Next public events \\
   POST & \url{/calendar} & Create an event (public for Professor/Admin) \\
   PUT, DELETE & \url{/calendar/{id}} & Edit / delete (creator, Professor, Admin) \\
@@ -564,7 +593,6 @@ Tables~\ref{tab:api1} and~\ref{tab:api2} list the endpoints.
   GET & \url{/admin/users?page=\&search=} & Paginated user list \\
   PUT & \url{/admin/users/{id}/role} & Change role \\
   DELETE & \url{/admin/users/{id}} & Anonymize a user \\
-  GET, PUT & \url{/admin/config} & Read / update branding \\
 \end{longtable}
 }
 
@@ -575,7 +603,12 @@ Errors are handled centrally by the \code{GlobalExceptionHandler}, annotated wit
 (\code{AccessDeniedException}) are translated to \code{403 Forbidden}, and business
 rule violations, which the services signal with a \code{RuntimeException} and a
 human-readable message, are translated to \code{400 Bad Request} with the message as
-the response body. The frontend displays this message to the user. Requests without
+the response body. Validation errors are returned as plain \code{field: message} text,
+for example \emph{``title: size must be between 0 and 255''}. Database errors are logged
+on the server and answered with a generic message, so SQL details never reach the
+client. A login attempt for a registration that has not been confirmed yet is answered
+with \code{403} and the body \code{EMAIL\_NOT\_VERIFIED}. The frontend displays these
+messages to the user. Requests without
 valid authentication on a protected endpoint are answered by the security
 configuration with \code{401 Unauthorized} and a JSON error body.
 
@@ -653,6 +686,7 @@ page. Unknown paths redirect to the home page.
     \route{/login}, \route{/register} & \code{LoginPage}, \code{RegisterPage} & Authentication forms & -- \\
     \route{/forgot-password} & \code{ForgotPasswordPage} & Request reset link & -- \\
     \route{/reset-password} & \code{ResetPasswordPage} & Set new password & -- \\
+    \route{/verify-email} & \code{VerifyEmailPage} & Confirm a registration & -- \\
     \route{/} & \code{HomePage} & Global feed, categories, trending & \checkmark \\
     \route{/category/:id} & \code{CategoryPage} & Posts, resources, upcoming events & \checkmark \\
     \route{/post/:id} & \code{PostPage} & Post, threaded comments, voting & \checkmark \\
@@ -673,7 +707,8 @@ page. Unknown paths redirect to the home page.
 
 \begin{itemize}
   \item \code{Navbar}: the top navigation bar with search, post creation, chat and
-    notification indicators, theme toggle and the mobile menu.
+    notification indicators, theme toggle and the mobile menu. The menu is rendered
+    directly into the page body (a React portal), so it always covers the whole screen.
   \item \code{GlobalPostComposer}: the post creation dialog with category selection,
     Markdown editor, tag input, tag suggestions and the debounced similar-post search.
   \item \code{MarkdownEditor}: a wrapper around \code{@uiw/react-md-editor} that follows
@@ -681,7 +716,9 @@ page. Unknown paths redirect to the home page.
   \item \code{NotificationBell}: the notification dropdown; it polls the unread count
     every 30 seconds.
   \item \code{ChatIcon}: the chat link with the unread message counter.
-  \item \code{ProtectedRoute}, \code{ThemeToggle}, \code{NavbarSearch}.
+  \item \code{CodeBlock}: renders a Markdown code block with a copy button.
+  \item \code{ProtectedRoute}, \code{ThemeToggle}, \code{NavbarSearch},
+    \code{ResendVerification}.
   \item \code{components/ui}: accessible primitives (button, card, dialog, dropdown,
     select, popover, calendar, date-time picker) and the \code{EventManager} calendar
     component with month, week, day and list views.
@@ -766,7 +803,8 @@ entity.
 \subsection{Voting and Reputation}
 \label{sec:voting}
 
-A vote is stored as a \code{Vote} row with the value $+1$ or $-1$ and a reference to
+A vote is stored as a \code{Vote} row with the value $+1$ or $-1$ (any other value is
+rejected) and a reference to
 exactly one target: a post, a comment or a resource. Unique constraints on
 (\code{user\_id}, \code{post\_id}), (\code{user\_id}, \code{comment\_id}) and
 (\code{user\_id}, \code{resource\_id}) make it impossible to vote twice on the same item.
@@ -785,12 +823,16 @@ service distinguishes three cases:
 \end{itemize}
 
 For posts and comments, the same change is applied to the \code{CategoryReputation} of
-the author in the category of the post, which is created on demand. After every vote, \code{BadgeService.checkExpertiseBadges}
-checks whether the author has reached a new expertise threshold in that category.
+the author in the category of the post, which is created on demand. After every vote,
+\code{BadgeService} checks whether the author has reached a new reputation milestone or
+a new expertise threshold in that category.
 
 Accepting an answer adds 15 points to the answerer's global and category reputation
-and 2 points to the question author; withdrawing the acceptance subtracts the global
-points again, never letting the reputation fall below zero.
+and 2 points to the question author. Every way of undoing an acceptance reverses exactly
+these changes: withdrawing it, accepting a different comment (which moves the rewards to
+the new answerer), reopening the post, and deleting the accepted comment or the post.
+Accepting the same comment again changes nothing, and accepting one's own comment gives
+no reputation, so the rewards cannot be collected repeatedly.
 
 \subsection{Levels and Badges}
 
@@ -813,7 +855,7 @@ is returned, so they can never get out of sync with the reputation.
 Badges are stored in the \code{badges} table and awarded through the \code{user\_badges}
 join table. At start-up, the \code{BadgeInitializer} (a \code{CommandLineRunner})
 inserts the twelve milestone badges if they do not exist yet. After a user creates a
-post or a comment or receives an accepted answer, \code{BadgeService.checkAndAwardBadges}
+post or a comment, receives a vote or an accepted answer, \code{BadgeService.checkAndAwardBadges}
 compares the user's post count, comment count and reputation against the thresholds,
 and awards every badge that has been reached but not yet earned. Expertise badges are
 created dynamically, because their names contain the category name (for example
@@ -958,7 +1000,53 @@ students are private. A student who wants to publish an event submits a
 \code{CalendarEventProposal} with status \code{PENDING}. Approving it creates a new
 public event from the proposal data and sets the status to \code{APPROVED} in one
 transaction; rejecting it sets the status to \code{REJECTED} and stores the optional
-reviewer note.
+reviewer note. Only pending proposals can be reviewed, so approving twice cannot create
+a duplicate event. A private event can be changed only by its creator, and a public
+one, including an approved proposal, only by professors and administrators. Events and
+proposals cannot be created in an archived category.
+
+\subsection{Registration and E-mail Confirmation}
+\label{sec:email-confirmation}
+
+A new account is created only after its e-mail address has been confirmed. Registering
+does not create a \code{User}; it stores a \code{PendingRegistration} (table
+\code{pending\_registrations}) with the username, the lower-case e-mail address, the
+BCrypt hash of the chosen password, a random one-time token and an expiry time 24 hours
+later, and \code{EmailVerificationService} e-mails a link to the
+\route{/verify-email} page that contains the token. The link only opens a page: the
+browser sends the token to \code{POST /api/auth/verify-email} together with the password
+the user types there, and only then is the \code{User} created and the pending
+registration deleted. Opening the link with a wrong password leaves it valid.
+
+This design closes two attacks. Because an unconfirmed registration reserves neither
+the e-mail address nor the username, nobody can block an address or a name by
+registering it without confirming (\emph{squatting}); several pending registrations may
+exist for the same address, the first one confirmed creates the account, and the others
+for that address or username are deleted. Because the link completes a registration
+only together with the password chosen in it, someone who registers another person's
+address cannot get the account confirmed by that person's unsuspecting click and then
+log in to it (\emph{account pre-hijacking}).
+
+Two limits protect the inboxes of others: at most one confirmation e-mail is sent to an
+address per minute (registering again within the minute is refused with \emph{``Please
+wait a minute''}), and at most three pending registrations are kept per address, a new
+one replacing the oldest. A login therefore compares the password with at most three
+pending hashes. A login with the password of a pending registration is answered with
+\code{403} and \code{EMAIL\_NOT\_VERIFIED} rather than \code{401}, so the frontend can
+offer to resend the link; \code{POST /api/auth/resend-verification} gives the latest
+pending registration a new token. A scheduled job removes expired pending registrations
+every hour.
+
+\subsection{Safe Rendering of User Content}
+
+Posts and comments are written in Markdown, which may contain raw HTML. When the
+frontend renders them, the HTML is passed through \code{rehype-sanitize}, which removes
+scripts, event handler attributes, \code{iframe} elements and similar constructs before
+anything reaches the page, while code blocks keep the classes that syntax highlighting
+needs. Mentions are turned into profile links outside code blocks and code spans only,
+so a Java annotation such as \code{@Override} or an e-mail address is left unchanged.
+User-written text that appears in e-mails, such as post titles, is HTML-escaped by
+\code{EmailService}.
 
 \subsection{Password Reset}
 
@@ -968,7 +1056,10 @@ random UUID token valid for one hour. The token is sent in a link to the
 (\code{app.base-url}). When the new password is submitted, it must be at least
 8 characters long, as at registration, and the token must exist,
 must not have been used, and must not have expired; the password is then hashed with
-BCrypt and the token is marked as used, so it cannot be used again. If the e-mail address
+BCrypt and the token is marked as used, so it cannot be used again. The time of the
+change is stored in \code{User.passwordChangedAt}; requests and new WebSocket connections
+with a token issued earlier are refused, which signs out every other session. A
+WebSocket connection that is already open stays connected until it closes. If the e-mail address
 is not registered, the request silently succeeds, which prevents attackers from
 discovering registered addresses.
 
@@ -976,11 +1067,15 @@ discovering registered addresses.
 
 Two kinds of data are never physically deleted, in order to keep existing discussions
 consistent. Categories are \emph{archived}: an \code{archived} flag hides them from the
-public category list, and they can be restored at any time. Deleted users are
+public category list, and they can be restored at any time. An archived category is
+read-only, and its posts and resources no longer appear in the global feed, in the
+trending sections or in search results. Deleted users are
 \emph{anonymized}: their username and e-mail are replaced by
 \code{deleted\_user\_<id>} and \code{deleted\_<id>@deleted.invalid}, and their password,
-bio and avatar are removed. Their posts and comments stay in place, attributed to the
-anonymized account, but the account can no longer be used to log in.
+bio and avatar are removed, together with any password reset token. Their posts and
+comments stay in place, attributed to the anonymized account, but the account can no
+longer be used to log in, and the next request of a session that is still open is sent
+to the login page.
 
 \FloatBarrier
 % =====================================================================
@@ -1050,10 +1145,13 @@ node --version
 npm --version
 \end{lstlisting}
 
-To enable e-mail sending (password reset links, mention and accepted-answer
-notifications, and the daily digest), create a free account at
-\url{https://resend.com/} and generate an API key. Without a key the application
-works normally, but e-mails are not delivered.
+To enable e-mail sending (registration confirmation and password reset links, mention
+and accepted-answer notifications, and the daily digest), create a free account at
+\url{https://resend.com/} and generate an API key. Without a key, or with Resend's test
+sender, which delivers only to the owner of the Resend account, e-mails do not reach
+other addresses. Because a new account must be confirmed through an e-mailed link, set
+\code{MAIL\_LOG\_LINKS=true} for local development: the confirmation links are then also
+written to the backend log, from where they can be opened.
 
 \subsection{Obtaining the Source Code}
 
@@ -1099,11 +1197,13 @@ DB_USERNAME=postgres
 DB_PASSWORD=your-database-password
 JWT_SECRET=a-long-random-base64-encoded-secret
 RESEND_API_KEY=your-resend-api-key
+MAIL_LOG_LINKS=true      # development only
 \end{lstlisting}
 
 The \code{JWT\_SECRET} is used to sign authentication tokens with the HMAC-SHA
-algorithm. It must be a Base64-encoded value of at least 32 bytes; a suitable secret
-can be generated with \code{openssl rand -base64 64}.
+algorithm. It is required: it has no default value, and the application refuses to
+start without it. It must be a Base64-encoded value of at least 32 bytes; a suitable
+secret can be generated with \code{openssl rand -base64 64}.
 
 The backend reads further optional variables, listed in Table~\ref{tab:env}. Their
 defaults are suitable for local development.
@@ -1118,8 +1218,10 @@ defaults are suitable for local development.
     \code{SPRING\_DATASOURCE\_URL} & JDBC URL of the database & \url{jdbc:postgresql://localhost:5432/talkcs} \\
     \code{DB\_USERNAME} & Database user & \code{postgres} \\
     \code{DB\_PASSWORD} & Database password & (empty) \\
-    \code{JWT\_SECRET} & Base64 key for signing JWTs & development placeholder \\
+    \code{JWT\_SECRET} & Base64 key for signing JWTs & none (required) \\
     \code{RESEND\_API\_KEY} & API key of the e-mail service & \code{dummy} \\
+    \code{MAIL\_FROM} & Sender address of the e-mails & Resend's test sender \\
+    \code{MAIL\_LOG\_LINKS} & Also write confirmation links to the log (development only) & \code{false} \\
     \code{APP\_BASE\_URL} & Public URL of the application (e-mail links, allowed CORS and WebSocket origin) & \url{http://localhost:5173} \\
     \code{PORT} & HTTP port of the backend, which in production is the port of the whole application & \code{8080} \\
     \bottomrule
@@ -1164,8 +1266,8 @@ frontend uses the same relative URLs as in production.
 
 For security reasons, the registration form always creates accounts with the Student
 role, and only an administrator can change roles. To bootstrap a new installation,
-register a normal account through the web interface and then promote it once directly
-in the database:
+register a normal account through the web interface, confirm it with the e-mailed link
+(or the link in the backend log), and then promote it once directly in the database:
 
 \begin{lstlisting}[language=SQL,caption={Promoting the first administrator},label={lst:first-admin}]
 UPDATE users SET role = 'ADMIN' WHERE email = 'admin@university.edu';
@@ -1203,6 +1305,42 @@ To host TalkCS on a server, the same JAR is started there with the environment
 variables set; \code{APP\_BASE\_URL} must contain the public address of the
 installation. For Nixpacks-based hosting platforms~\cite{nixpacks},
 \code{backend/nixpacks.toml} contains the build and start commands.
+
+\subsection{Deploying to Render}
+\label{sec:render}
+
+The public instance of TalkCS runs on Render, a hosting platform with a free plan for
+web services and PostgreSQL databases. The repository contains everything the
+deployment needs:
+
+\begin{itemize}
+  \item \code{Dockerfile}: a two-stage container build. The first stage, with JDK 21 and
+    Node.js, runs \code{./gradlew bootJar}, which builds the frontend and the backend; the
+    second stage contains only a Java 21 runtime and the resulting JAR.
+  \item \code{docker-entrypoint.sh}: builds \code{SPRING\_DATASOURCE\_URL} from the
+    database host, port and name that Render provides, uses Render's public URL as
+    \code{APP\_BASE\_URL} if none is set, and starts the JAR.
+  \item \code{render.yaml}: a Render \emph{Blueprint}, which describes the web service and
+    its database. Choosing \emph{New, Blueprint} in Render and selecting the repository
+    creates both, connects them, and generates a random \code{JWT\_SECRET}; only the
+    \code{RESEND\_API\_KEY} has to be entered.
+\end{itemize}
+
+Every push to the main branch of the repository is deployed automatically. Behind
+Render's HTTPS proxy, the application receives plain HTTP requests; the setting
+\code{server.forward-headers-strategy=framework} makes it use the proxy's
+\code{X-Forwarded-*} headers, so it knows its public address and its own pages count as
+the same origin. The instance is reachable at \url{https://talkcs.omaratakishi.xyz}, a
+custom domain connected with a CNAME record (Render issues the HTTPS certificate
+automatically), and at \url{https://talkcs.onrender.com}. For e-mail delivery to any
+address, the domain is also verified in Resend with DKIM, SPF and DMARC records, and
+\code{MAIL\_FROM} is set to \code{noreply@talkcs.omaratakishi.xyz}; Resend's test sender
+would deliver only to the owner of the Resend account.
+
+The free plan has two limits: the service sleeps after 15 minutes without traffic, so
+the first request afterwards takes about a minute, and the free database expires after
+30 days. Because uploaded files are stored in the database, they survive restarts and
+redeployments.
 
 \FloatBarrier
 \input{chapters/testing}

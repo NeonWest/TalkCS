@@ -22,7 +22,7 @@
     \end{scope}}
 
   % ---------------- Student ----------------
-  \foreach \i/\t in {0/Register and log in, 1/Reset password, 2/Create post with tags, 3/Comment and reply, 4/Vote on content, 5/Accept an answer, 6/Bookmark posts}
+  \foreach \i/\t in {0/Register and confirm e-mail, 1/Log in and reset password, 2/Create post with tags, 3/Comment and reply, 4/Vote on content, 5/Accept an answer, 6/Bookmark posts}
     \node[ucs] (sl\i) at (2.4, -\i*0.95) {\t};
   \foreach \i/\t in {0/Upload and download resources, 1/Search, 2/View profiles and leaderboard, 3/Follow users, 4/Chat with users, 5/Manage private events, 6/Propose public event}
     \node[ucs] (sr\i) at (11.6, -\i*0.95) {\t};
@@ -38,12 +38,12 @@
   \foreach \i in {0,1} { \draw[assoc] (P-l) -- (pl\i.east); \draw[assoc] (P-r) -- (pr\i.west); }
 
   % ---------------- Admin ----------------
-  \foreach \i/\t in {0/View analytics, 1/Manage users and roles, 2/Configure branding}
+  \foreach \i/\t in {0/View analytics, 1/Manage users and roles}
     \node[uca] (al\i) at (2.4, -12.1-\i*0.95) {\t};
   \foreach \i/\t in {0/Archive and restore categories, 1/Delete any post or comment}
     \node[uca] (ar\i) at (11.6, -12.1-\i*0.95) {\t};
-  \stick{7,-13.05}{A}{Admin}
-  \foreach \i in {0,1,2} { \draw[assoc] (A-l) -- (al\i.east); }
+  \stick{7,-12.6}{A}{Admin}
+  \foreach \i in {0,1} { \draw[assoc] (A-l) -- (al\i.east); }
   \foreach \i in {0,1} { \draw[assoc] (A-r) -- (ar\i.west); }
 
   % generalization: Professor -> Student, Admin -> Professor

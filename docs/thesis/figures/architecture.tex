@@ -25,9 +25,8 @@
   \end{scope}
 
   % ---------- Data column ----------
-  \node[c, fill=tcgreen, right=2.3cm of ctrl, minimum width=2.9cm] (pg) {PostgreSQL\\\scriptsize 20 tables};
-  \node[c, fill=tcgreen, below=1.1cm of pg, minimum width=2.9cm] (fs) {File system\\\scriptsize uploads/, avatars/};
-  \node[c, fill=tcgreen, below=1.1cm of fs, minimum width=2.9cm] (mail) {Resend API\\\scriptsize e-mail delivery};
+  \node[c, fill=tcgreen, right=2.3cm of ctrl, minimum width=2.9cm] (pg) {PostgreSQL\\\scriptsize 21 tables, incl. files};
+  \node[c, fill=tcgreen, below=3.0cm of pg, minimum width=2.9cm] (mail) {Resend API\\\scriptsize e-mail delivery};
   \begin{scope}[on background layer]
     \node[layerbox, fill=tcgreen!40, fit=(pg)(mail), label={[font=\small\bfseries]above:Data \& external services}] (L3) {};
   \end{scope}
@@ -39,7 +38,6 @@
   \draw[arrow] (ctrl) -- (svc);
   \draw[arrow] (svc) -- (repo);
   \draw[arrow] (repo.east) -- node[lbl, below, sloped, pos=0.35]{JDBC} (pg.west);
-  \draw[arrow] (svc.east) -- node[lbl, above, sloped, pos=0.7]{files} (fs.west);
   \draw[arrow] (sched.east) -- node[lbl, below, sloped]{HTTPS} (mail.west);
   \draw[arrow] (svc.south west) to[bend right=35] node[lbl, left]{publish} (broker.north west);
 \end{tikzpicture}

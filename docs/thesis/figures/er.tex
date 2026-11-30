@@ -17,13 +17,13 @@
 \begin{tikzpicture}
   % Row 1
   \node[entity] (bm) at (1.7,0) {\ent{bookmarks}{\pk{id}\\\fkk{user\_id}\\\fkk{post\_id}\\created\_at}{}};
-  \node[entity] (us) at (7.55,0) {\ent{users}{\pk{id}\\username \textcolor{tcgray}{\tiny U}\\email \textcolor{tcgray}{\tiny U}\\password (BCrypt)\\role\\reputation\\bio, avatar\_url\\created\_at}{}};
+  \node[entity] (us) at (7.55,0) {\ent{users}{\pk{id}\\username \textcolor{tcgray}{\tiny U}\\email \textcolor{tcgray}{\tiny U}\\password (BCrypt)\\role\\reputation\\bio, avatar\_file\_id\\password\_changed\_at\\created\_at}{}};
   \node[entity] (cr) at (13.4,0) {\ent{category\_reputations}{\pk{id}\\\fkk{user\_id}\\\fkk{category\_id}\\reputation}{}};
   % Row 2
   \node[entity] (po) at (1.7,-4.3) {\ent{posts}{\pk{id}\\title, body\\status\\\fkk{user\_id}\\\fkk{category\_id}\\\fkk{accepted\_answer\_id}\\created\_at}{}};
   \node[entity] (co) at (5.6,-4.3) {\ent{comments}{\pk{id}\\body\\\fkk{user\_id}\\\fkk{post\_id}\\\fkk{parent\_id}\\created\_at}{}};
   \node[entity] (vo) at (9.5,-4.3) {\ent{votes}{\pk{id}\\value ($\pm 1$)\\\fkk{user\_id}\\\fkk{post\_id}\\\fkk{comment\_id}\\\fkk{resource\_id}}{}};
-  \node[entity] (re) at (13.4,-4.3) {\ent{resources}{\pk{id}\\title, description\\file\_name, file\_type\\file\_size, file\_path\\\fkk{user\_id}\\\fkk{category\_id}\\created\_at}{}};
+  \node[entity] (re) at (13.4,-4.3) {\ent{resources}{\pk{id}\\title, description\\file\_name, file\_type\\file\_size, file\_id\\\fkk{user\_id}\\\fkk{category\_id}\\created\_at}{}};
   % Row 3
   \node[entity] (pt) at (1.7,-9.2) {\ent{post\_tags}{\fkk{\pk{post\_id}}\\\fkk{\pk{tag\_id}}}{}};
   \node[entity] (ta) at (5.6,-9.2) {\ent{tags}{\pk{id}\\name \textcolor{tcgray}{\tiny U}}{}};
@@ -66,7 +66,7 @@
   \node[entity] (fo) at (1.7,0) {\ent{follows}{\pk{id}\\\fkk{follower\_id}\\\fkk{following\_id}\\created\_at}{}};
   \node[entity] (no) at (5.6,0) {\ent{notifications}{\pk{id}\\\fkk{recipient\_id}\\type, message\\link, is\_read\\created\_at}{}};
   \node[entity] (pr) at (9.5,0) {\ent{password\_reset\_tokens}{\pk{id}\\token \textcolor{tcgray}{\tiny U}\\\fkk{user\_id}\\expires\_at, used}{}};
-  \node[entity] (sc) at (13.4,0) {\ent{site\_config}{\pk{id} (=1)\\site\_name, site\_tagline\\primary\_color, logo\_url}{}};
+  \node[entity] (pe) at (13.4,0) {\ent{pending\_registrations}{\pk{id}\\token \textcolor{tcgray}{\tiny U}\\username, email\\password\_hash\\expires\_at\\last\_sent\_at}{}};
   % Row 2
   \node[entity] (cc) at (1.7,-3.6) {\ent{chat\_conversations}{\pk{id}\\\fkk{user\_a\_id}\\\fkk{user\_b\_id}\\last\_message\_at}{}};
   \node[entity] (us) at (7.55,-3.6) {\ent{users}{\pk{id}\\username, email, \dots}{}};
@@ -78,6 +78,7 @@
   \node[entity] (ba) at (13.4,-7.0) {\ent{badges}{\pk{id}\\name \textcolor{tcgray}{\tiny U}\\description, icon\_key\\type}{}};
   % Row 4
   \node[entity] (ca) at (7.55,-11.0) {\ent{categories}{\pk{id}\\name, \dots}{}};
+  \node[entity] (sf) at (13.4,-11.0) {\ent{stored\_files}{\pk{id}\\data (bytea)\\content\_type}{}};
 
   \draw[ufk] (fo.south) -- (fo.south |- 0,-2.9) -| ([xshift=-1.0cm]us.north);
   \draw[ufk] (no.south) -- (no.south |- 0,-3.2) -| ([xshift=-0.3cm]us.north);
@@ -92,6 +93,7 @@
   \draw[fk] (ce.south) -- (ce.south |- 0,-10.4) -| ([xshift=-0.5cm]ca.north);
   \draw[fk] (cp.south) -- (cp.south |- 0,-10.4) -| ([xshift=0.5cm]ca.north);
 \end{tikzpicture}}
-\caption{Community and system: following, notifications, chat, badges, calendar, configuration}
+\caption{Community and system: following, notifications, chat, badges, calendar, pending
+  registrations and stored files}
 \label{fig:er-b}
 \end{subfigure}

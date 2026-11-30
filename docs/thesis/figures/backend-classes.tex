@@ -16,32 +16,34 @@
     \nodepart{two}Admin, Auth, Badge, Calendar, Category, Chat, Comment, Notification, Post,
     Resource, Search, Tag, User, Vote};
   \node[pkg, below=0.75cm of ctrl.south west, anchor=north west] (svc)
-    {\phead{service}{20 classes, \textit{\ldots Service}}
+    {\phead{service}{21 services, \textit{\ldots Service}}
     \nodepart{two}Admin, Auth, Badge, Calendar, Category, Chat, Comment, EmailDigest, Email,
-    Mention, Notification, PasswordReset, Post, Resource, Search, Similarity, Tag,
-    TagSuggestion, User, Vote};
+    EmailVerification, Mention, Notification, PasswordReset, Post, Resource, Search,
+    Similarity, Tag, TagSuggestion, User, Vote;
+    \textit{other:} EmailNotVerifiedException, ImageTypes};
   \node[pkg, below=0.75cm of svc.south west, anchor=north west] (repo)
-    {\phead{repository}{19 interfaces, \textit{\ldots Repository}}
+    {\phead{repository}{20 interfaces, \textit{\ldots Repository}}
     \nodepart{two}Badge, Bookmark, CalendarEvent, CalendarEventProposal, Category,
     CategoryReputation, ChatConversation, ChatMessage, Comment, Follow, Notification,
-    PasswordResetToken, Post, Resource, SiteConfig, Tag, User, UserBadge, Vote};
+    PasswordResetToken, PendingRegistration, Post, Resource, StoredFile, Tag, User,
+    UserBadge, Vote};
   \node[pkg, below=0.75cm of repo.south west, anchor=north west] (model)
-    {\phead{model}{19 entities and 2 enums}
+    {\phead{model}{20 entities and 2 enums}
     \nodepart{two}Badge, Bookmark, CalendarEvent, CalendarEventProposal, Category,
     CategoryReputation, ChatConversation, ChatMessage, Comment, Follow, Notification,
-    PasswordResetToken, Post, Resource, SiteConfig, Tag, User, UserBadge, Vote;
+    PasswordResetToken, PendingRegistration, Post, Resource, StoredFile, Tag, User,
+    UserBadge, Vote;
     \textit{enums:} EventType, PostStatus};
 
   % ---------------- cross-cutting packages (right column) ----------------
   \node[side, rectangle split part fill={tcpurple, white}] (dto) at (10.35,0)
-    {\textbf{dto}\hfill\textcolor{tcgray}{29 classes}
+    {\textbf{dto}\hfill\textcolor{tcgray}{28 classes}
     \nodepart{two}\textit{\ldots Request:} CalendarEvent, Category, ChatSend, Comment,
-    Login, Post, Register, ResetPassword, SiteConfig, UpdateProfile, Vote\\[2pt]
+    Login, Post, Register, ResetPassword, UpdateProfile, Vote\\[2pt]
     \textit{\ldots Response:} AdminStats, Auth, Badge, CalendarEvent,
     CalendarEventProposal, Category, ChatConversation, ChatMessage, Comment,
-    Notification, Post, Resource, Search, SimilarPost, SiteConfig, User,
-    UserAdmin\\[2pt]
-    \textit{other:} ResourceDownload};
+    Notification, Post, Resource, Search, SimilarPost, User, UserAdmin\\[2pt]
+    \textit{other:} FileContent, ResourceDownload};
   \path let \p1=(dto.south), \p2=(repo.north) in
     node[side] (sec) at (10.35,{min(\y1-0.6cm,\y2)})
     {\textbf{security}
