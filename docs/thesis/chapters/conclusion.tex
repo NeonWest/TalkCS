@@ -9,7 +9,9 @@ subjects, threaded and live-updating discussions, accepted answers, a voting and
 reputation system with levels, badges and a leaderboard, a per-subject resource library,
 global search and trending content, user profiles with following, mentions and
 notifications, real-time direct messaging, a shared academic calendar with a review
-workflow, and an administration panel for analytics, role management and configuration.
+workflow, and an administration panel for analytics, role and category management.
+New accounts are activated only after their e-mail address is confirmed, and the
+application runs publicly on a hosting platform under its own domain.
 
 The system was implemented as a three-tier application with a Spring Boot backend, a
 PostgreSQL database and a React single-page frontend. The backend exposes a documented
@@ -18,9 +20,9 @@ STOMP-over-WebSocket channel for real-time features. To prevent duplicate questi
 similarity detection algorithm based on the BM25 ranking function was designed and
 implemented, which combines the textual relevance of the post body with the similarity
 of titles and tags and runs while the user is still typing. The correctness of the
-backend is supported by 205 automated tests covering services, controllers, repositories
-and the full authentication flow, with 69\% instruction coverage, and the frontend is
-covered by 100 tests of its API clients, pages and hooks.
+backend is supported by 410 automated tests covering services, controllers, repositories
+and the complete application, with 87\% instruction coverage, and the frontend is
+covered by 148 tests of its API clients, pages, hooks and components.
 
 \section*{Future Work}
 
@@ -38,11 +40,12 @@ platform:
     queue for professors.
   \item \textbf{Configurable notifications:} letting users choose which notification types
     they want to receive by e-mail, and watching individual posts.
-  \item \textbf{Branding in the interface:} applying the stored site name, tagline, colour
-    and logo throughout the user interface, so that each institution's installation
-    carries its own identity.
+  \item \textbf{Institutional branding:} letting administrators set the site name,
+    tagline, colour and logo, so that each institution's installation carries its own
+    identity.
   \item \textbf{Production hardening:} versioned database migrations (e.g. with Flyway)
-    instead of automatic schema updates, object storage for uploaded files, PostgreSQL
+    instead of automatic schema updates, object storage for uploaded files instead of the
+    database, PostgreSQL
     full-text search for large forums, and rate limiting of the
     authentication endpoints.
   \item \textbf{Mobile application:} because all functionality is available through the

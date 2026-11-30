@@ -23,9 +23,8 @@ TalkCS is intended for the members of a university community:
   \item \textbf{Professors and teaching assistants}, who want to answer questions in a
     public, reusable way, publish official dates such as exams and assignment
     deadlines, and keep the discussion in their subject organized.
-  \item \textbf{Institutional administrators}, who deploy the platform, configure its
-    branding and categories, manage user roles, and follow the activity of the
-    community.
+  \item \textbf{Institutional administrators}, who deploy the platform, manage its
+    categories and user roles, and follow the activity of the community.
 \end{itemize}
 
 No specialist technical knowledge is required to use TalkCS. Anyone who can use a
@@ -52,11 +51,11 @@ assigned by an administrator (see Section~\ref{sec:guide-admin}).
       edit and delete own content. \\
     Professor & Everything a Student can do, plus: create and edit categories; publish
       public calendar events directly; review (approve or reject) event proposals;
-      edit or delete any calendar event; delete any resource. Professors are marked
+      edit or delete any public calendar event; delete any resource. Professors are marked
       with a dedicated badge next to their name. \\
     Admin & Everything a Professor can do, plus: access the Admin Panel (analytics,
-      user and role management, branding); archive and restore categories; delete any
-      post or comment. \\
+      user and role management); archive and restore categories; delete any post or
+      comment. \\
     \bottomrule
   \end{tabularx}
   \caption{User roles and their permissions}
@@ -78,7 +77,7 @@ device. The only requirements are:
 \end{itemize}
 
 The user interface is responsive and can be used on desktop computers, tablets and
-mobile phones (from a screen width of about 360 pixels). The requirements for running
+mobile phones (from a screen width of 320 pixels). The requirements for running
 or hosting the application from its source code are part of the developer
 documentation (Section~\ref{sec:install}).
 
@@ -103,8 +102,9 @@ Table~\ref{tab:features} summarizes all major features of TalkCS.
   \caption{TalkCS feature overview}
   \label{tab:features}
   \endlastfoot
-  Authentication & Registration and login with e-mail and password, JWT-based
-    sessions valid for 24 hours, and password recovery via e-mailed one-time links. \\
+  Authentication & Registration confirmed through an e-mailed link, login with e-mail
+    and password, JWT-based sessions valid for 24 hours, and password recovery via
+    e-mailed one-time links. \\
   Categories & Subject areas (e.g. courses) that group posts, resources and calendar
     events. Created by professors and administrators; can be archived and restored. \\
   Posts & Questions and discussions with Markdown formatting, code syntax highlighting,
@@ -133,8 +133,7 @@ Table~\ref{tab:features} summarizes all major features of TalkCS.
   Direct messaging & Real-time one-to-one chat with unread message counters. \\
   Academic calendar & Month view of exams, deadlines, lectures and other events;
     private events and a public event proposal and review workflow. \\
-  Admin Panel & Analytics, user and role management, category management and branding
-    configuration. \\
+  Admin Panel & Analytics, user and role management, and category management. \\
   Theme and layout & Dark and light themes and a responsive layout for mobile devices. \\
 \end{longtable}
 
@@ -157,16 +156,26 @@ page, or navigate directly to \route{/register}. Fill in the form with:
 
 \begin{itemize}
   \item a \textbf{username}, which is displayed next to all your contributions and is
-    used for mentions (it must be unique);
+    used for mentions. It must be unique and consist of 3 to 30 letters, digits or
+    underscores; a few names that collide with pages of the application, such as
+    \code{search}, are reserved;
   \item a valid \textbf{e-mail address}, which is used for logging in and for
     notifications (it must be unique);
   \item a \textbf{password} of at least 8 characters.
 \end{itemize}
 
 The form validates the fields as you type and shows an error message below any
-invalid field. After a successful registration you are logged in automatically and
-redirected to the home page. If the username or the e-mail address is already taken,
-an error message is shown at the top of the form.
+invalid field. If the username or the e-mail address is already taken, an error message
+is shown at the top of the form.
+
+After you submit the form, the page shows \emph{``Check your email''}, and TalkCS sends a
+confirmation link to the address you entered. Your account does not exist yet at this
+point: it is created only when you open the link, which is valid for 24 hours, and enter
+the password you chose. This proves that the address belongs to you and prevents
+anyone else from registering it in your name. The page then shows \emph{``Your email is
+confirmed.''}, and you can sign in. Each link works only once. If the e-mail does not
+arrive, the \ui{Resend confirmation email} button sends a new link; to protect your
+inbox, at most one confirmation e-mail is sent per minute.
 
 \screenshot{register}{Registration page}{fig:register}{0.5}
 
@@ -174,7 +183,9 @@ an error message is shown at the top of the form.
 
 To sign in to an existing account, navigate to \route{/login}, enter your e-mail
 address and password, and click \ui{Sign in}. On success you are redirected to
-the home page. Your session remains valid for 24 hours; after it expires, you are
+the home page. If you have registered but not yet confirmed your address, the page
+shows \emph{``Please confirm your email address first.''} together with the
+\ui{Resend confirmation email} button. Your session remains valid for 24 hours; after it expires, you are
 returned to the login page automatically.
 
 \subsubsection*{Password Recovery}
@@ -188,7 +199,8 @@ cannot be used to find out who has an account.
 The link is valid for one hour and can be used only once. It opens the
 \route{/reset-password} page, where you enter your new password twice. The password
 must be at least 8 characters long and both fields must match. After the password has
-been changed, you are redirected to the login page.
+been changed, you are redirected to the login page, and every other device where you
+were signed in is signed out.
 
 \FloatBarrier
 \subsection{Navigation and the Home Page}
@@ -201,14 +213,15 @@ the following parts:
     the global search field, the \ui{+} (\emph{Create Post}) button, the chat icon and the
     notification bell (both with unread counters), the theme toggle, a link to your
     profile, and the logout button. On small screens the links are collected in a
-    menu that opens from the menu icon.
-  \item A \textbf{left sidebar} with links to the \ui{Global Feed}, the
+    menu that opens from the menu icon; on phones the theme toggle and the link to your
+    profile are also in this menu.
+  \item A \textbf{left sidebar} (on screens at least 1024 pixels wide) with links to the \ui{Global Feed}, the
     \ui{Leaderboard} and \ui{Messages}, followed by the list of all categories.
     Professors and administrators can also create and edit categories from here.
   \item The \textbf{global feed} in the middle, listing the newest discussions from all
     categories. The feed can be switched between \ui{Newest} and \ui{Popular}
     ordering, and more posts are loaded with the \ui{Load More Discussions} button.
-  \item A \textbf{right sidebar} with \ui{Trending Topics}, the most active posts of the
+  \item A \textbf{right sidebar} (on screens at least 1280 pixels wide) with \ui{Trending Topics}, the most active posts of the
     last seven days, and \ui{Trending Resources}, the most up-voted resources, which
     can be downloaded directly from here.
 \end{itemize}
@@ -309,7 +322,9 @@ mark icon next to it. The accepted answer is highlighted in green with the label
 \emph{Accepted Answer}, and the post status changes to \emph{Solved}. Accepting an
 answer gives +15 reputation to its author and +2 to the author of the question. Clicking
 the icon again withdraws the acceptance, which reverses these rewards and sets the
-status back to \emph{Open}.
+status back to \emph{Open}. Accepting a different comment moves the rewards to its
+author, and accepting your own comment gives no reputation. If the accepted answer or
+the post is deleted, or the post is reopened, the rewards are taken back as well.
 
 Each post has one of three statuses: \emph{Open} (the default), \emph{Solved}, or
 \emph{Closed}. Solved and Closed posts carry a status badge next to their title, so
@@ -319,7 +334,7 @@ is set automatically when an answer is accepted.
 \subsubsection*{Bookmarks, Editing and Deleting}
 
 Click the bookmark icon to save a post to your bookmarks; the saved posts are listed on
-your profile page. The author of a post can edit its title, content and tags, and the
+your profile page, where only you can see them. The author of a post can edit its title, content and tags, and the
 author or an administrator can delete it. Deleting a post also deletes all of its
 comments.
 
@@ -349,7 +364,8 @@ Type a keyword into the search field of the navigation bar and press Enter to op
 search page (\route{/search}). The results are grouped into three sections:
 \ui{Posts} (whose title or content contains the keyword), \ui{Categories} (whose name
 or description contains it) and \ui{Users} (whose username contains it). The search is
-case-insensitive. If nothing matches, the message \emph{``No results found.''} is
+case-insensitive, needs at least two characters, and returns at most twenty results of
+each kind; content of archived categories is not included. If nothing matches, the message \emph{``No results found.''} is
 displayed.
 
 \FloatBarrier
@@ -411,8 +427,8 @@ reputation and shows their level and reputation.
 Clicking any username opens the profile page of that user (\route{/profile/:username}).
 The profile shows the avatar, username, role, bio, membership date, level with a
 progress bar towards the next level, reputation, the number of posts, comments,
-followers and followed users, and the user's posts and bookmarks. A link leads to the
-badges page.
+followers and followed users, and the user's posts. On your own profile, a second tab
+lists your bookmarks. A link leads to the badges page.
 
 \screenshot{profile}{User profile with level progress and statistics}{fig:profile}{0.9}
 
@@ -494,15 +510,17 @@ visible to everyone:
     to the proposer.
 \end{itemize}
 
-An event can be edited or deleted by its creator, and by any professor or
-administrator. The next public events of a category also appear on the category page.
+A private event can be edited or deleted only by its creator. Public events, including
+approved proposals, can be edited or deleted only by professors and administrators.
+Only pending proposals can be reviewed, so a proposal cannot be approved twice. The
+next public events of a category also appear on the category page.
 
 \FloatBarrier
 \subsection{Admin Panel}
 \label{sec:guide-admin}
 
 Administrators reach the \ui{Admin Panel} (\route{/admin}) from the navigation menu.
-The panel has four tabs:
+The panel has three tabs:
 
 \begin{description}
   \item[Analytics] shows the total number of users, posts, comments and resources, the
@@ -513,11 +531,12 @@ The panel has four tabs:
     to Student, Professor or Admin. The \ui{Delete} action anonymizes the account: its
     username and e-mail are replaced, the password, bio and avatar are removed, and the
     user can no longer log in, while the user's posts remain readable so that existing
-    discussions are not broken.
+    discussions are not broken. To keep the platform manageable, administrators cannot
+    remove their own administrator role or delete their own account, and the last
+    administrator cannot be removed.
   \item[Categories] lists all categories, including archived ones, and allows editing,
-    archiving and restoring them.
-  \item[Branding] stores the site name, tagline and primary colour of the
-    institution's installation.
+    archiving and restoring them. An archived category is read-only: no posts,
+    resources or events can be added to it until it is restored.
 \end{description}
 
 \FloatBarrier
@@ -525,7 +544,7 @@ The panel has four tabs:
 \label{sec:guide-theme}
 
 TalkCS supports a dark and a light display mode. The dark theme with orange accents is
-the default. The sun/moon button in the navigation bar switches the theme instantly
+the default. The sun/moon button in the navigation bar (on phones, in the menu) switches the theme instantly
 across the whole application, including the Markdown editor, and the choice is
 remembered by the browser for later visits.
 
@@ -577,6 +596,16 @@ messages, their cause, and the recommended action.
   Email already exists & An account with this e-mail address already exists. &
     Log in, or recover the password of that account. \\
   Username already exists & The chosen username is taken. & Choose another username. \\
+  Use 3-30 letters, digits or underscores & The username contains other characters or has
+    the wrong length. & Choose a username of this form. \\
+  This username is reserved & The username is the name of a page, such as \code{search}. &
+    Choose another username. \\
+  Please confirm your email address first. & The account was registered but the
+    confirmation link has not been opened. & Open the link in the e-mail, or resend it. \\
+  Incorrect password. & The password entered on the confirmation page differs from
+    the one chosen at registration. & Enter the password you registered with. \\
+  This confirmation link is invalid or has expired. & The link is older than 24 hours
+    or was already used. & Register again, or resend the confirmation e-mail. \\
   Passwords do not match. & The two password fields on the reset page differ. &
     Type the same password into both fields. \\
   Invalid or expired reset link. Please request a new one. & The reset link is older
