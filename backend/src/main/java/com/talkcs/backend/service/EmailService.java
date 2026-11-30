@@ -1,13 +1,16 @@
 package com.talkcs.backend.service;
 
 import com.resend.Resend;
-import com.resend.core.exception.ResendException;
 import com.resend.services.emails.model.CreateEmailOptions;
+import com.talkcs.backend.model.Notification;
 import com.talkcs.backend.model.User;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
+
+import java.util.List;
 
 @Slf4j
 @Service
@@ -29,8 +32,21 @@ public class EmailService {
         resend = new Resend(apiKey);
     }
 
+    /** Optional notification email: skipped when the recipient turned email notifications off. */
     public void sendNotificationEmail(User recipient, String subject, String htmlBody) {
         if (!recipient.isEmailNotificationsEnabled()) return;
+        send(recipient, subject, htmlBody);
+    }
+
+    /**
+     * Transactional email (e.g. password reset): always sent, regardless of the recipient's
+     * notification preference, because the user explicitly asked for it.
+     */
+    public void sendTransactionalEmail(User recipient, String subject, String htmlBody) {
+        send(recipient, subject, htmlBody);
+    }
+
+    private void send(User recipient, String subject, String htmlBody) {
         CreateEmailOptions options = CreateEmailOptions.builder()
                 .from("TalkCS <" + from + ">")
                 .to(recipient.getEmail())
@@ -45,25 +61,31 @@ public class EmailService {
     }
 
     public String buildNotificationHtml(String message, String link) {
-        String fullLink = link != null ? baseUrl + link : baseUrl;
         return "<div style='font-family:sans-serif;max-width:600px'>"
                 + "<h2 style='color:#ea580c'>TalkCS</h2>"
-                + "<p>" + message + "</p>"
-                + "<a href='" + fullLink + "' style='color:#ea580c'>View on TalkCS →</a>"
+                + "<p>" + escape(message) + "</p>"
+                + "<a href='" + escape(fullLink(link)) + "' style='color:#ea580c'>View on TalkCS →</a>"
                 + "</div>";
     }
 
-    public String buildDigestHtml(java.util.List<com.talkcs.backend.model.Notification> notifications) {
+    public String buildDigestHtml(List<Notification> notifications) {
         StringBuilder sb = new StringBuilder(
                 "<div style='font-family:sans-serif;max-width:600px'>"
                 + "<h2 style='color:#ea580c'>TalkCS — Your Daily Digest</h2>"
                 + "<p>You have " + notifications.size() + " unread notification(s):</p><ul>");
-        for (com.talkcs.backend.model.Notification n : notifications) {
-            String fullLink = n.getLink() != null ? baseUrl + n.getLink() : baseUrl;
-            sb.append("<li><a href='").append(fullLink).append("' style='color:#ea580c'>")
-              .append(n.getMessage()).append("</a></li>");
+        for (Notification n : notifications) {
+            sb.append("<li><a href='").append(escape(fullLink(n.getLink()))).append("' style='color:#ea580c'>")
+              .append(escape(n.getMessage())).append("</a></li>");
         }
         sb.append("</ul></div>");
         return sb.toString();
+    }
+
+    private String fullLink(String link) {
+        return link != null ? baseUrl + link : baseUrl;
+    }
+
+    private static String escape(String text) {
+        return text == null ? "" : HtmlUtils.htmlEscape(text);
     }
 }

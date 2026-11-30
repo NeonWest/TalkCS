@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -23,10 +24,23 @@ public class EmailDigestService {
 
     @Scheduled(cron = "0 0 8 * * MON-FRI")
     public void sendDailyDigests() {
-        LocalDateTime since = LocalDateTime.now().minusHours(24);
+        sendDailyDigests(LocalDateTime.now());
+    }
+
+    void sendDailyDigests(LocalDateTime now) {
+        LocalDateTime since = windowStart(now);
         userRepository.findAll().stream()
                 .filter(User::isEmailNotificationsEnabled)
                 .forEach(user -> sendDigestForUser(user, since));
+    }
+
+    /**
+     * The digest only runs Mon-Fri, so Monday's run reaches back 72h to Friday's run
+     * to cover weekend notifications; other days use 24h.
+     */
+    static LocalDateTime windowStart(LocalDateTime now) {
+        int hours = now.getDayOfWeek() == DayOfWeek.MONDAY ? 72 : 24;
+        return now.minusHours(hours);
     }
 
     private void sendDigestForUser(User user, LocalDateTime since) {
