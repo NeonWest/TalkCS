@@ -185,4 +185,30 @@ class PostRepositoryTests {
         assertThat(postRepository.findById(post.getId()).orElseThrow().getBody()).hasSize(5000);
         assertThat(commentRepository.findById(comment.getId()).orElseThrow().getBody()).hasSize(5000);
     }
+
+    @Test
+    void globalFeedAndTrending_excludeArchivedCategories() {
+        Category archived = categoryRepository.save(Category.builder().name("Old").archived(true).build());
+        Post visible = postRepository.save(Post.builder().title("Visible").body("b").author(author)
+                .category(category).createdAt(LocalDateTime.now()).build());
+        Post hidden = postRepository.save(Post.builder().title("Hidden").body("b").author(author)
+                .category(archived).createdAt(LocalDateTime.now()).build());
+        User voter = userRepository.save(User.builder().username("voter").email("voter@test.com").build());
+        voteRepository.save(com.talkcs.backend.model.Vote.builder().voter(voter).post(hidden).value(1).build());
+        commentRepository.save(com.talkcs.backend.model.Comment.builder().body("c").author(voter).post(hidden)
+                .createdAt(LocalDateTime.now()).build());
+
+        for (Page<Post> page : List.of(
+                postRepository.findByCategoryArchivedFalse(PageRequest.of(0, 10)),
+                postRepository.findAllOrderByVoteScore(PageRequest.of(0, 10)),
+                postRepository.findAllOrderByCommentCount(PageRequest.of(0, 10)))) {
+            assertThat(page.getContent()).extracting(Post::getId).containsExactly(visible.getId());
+            assertThat(page.getTotalElements()).isEqualTo(1);
+        }
+        assertThat(postRepository.findTrendingPosts(LocalDateTime.now().minusDays(7), PageRequest.of(0, 10)))
+                .extracting(Post::getId).containsExactly(visible.getId());
+        // The category's own page still lists its posts.
+        assertThat(postRepository.findByCategoryId(archived.getId(), PageRequest.of(0, 10)).getContent())
+                .extracting(Post::getId).containsExactly(hidden.getId());
+    }
 }

@@ -136,10 +136,7 @@ public class PostService{
         if (!post.getAuthor().getEmail().equals(email) && !isAdmin)
             throw new RuntimeException("Unauthorized");
         // posts.accepted_answer_id points at one of the comments about to be removed.
-        if (post.getAcceptedAnswer() != null) {
-            post.setAcceptedAnswer(null);
-            postrepository.saveAndFlush(post);
-        }
+        clearAcceptedAnswer(post);
         List<Long> commentIds = commentrepository.findByPostId(id).stream().map(Comment::getId).toList();
         if (!commentIds.isEmpty()) voteRepository.deleteByCommentIdIn(commentIds);
         voteRepository.deleteByPostId(id);
@@ -237,6 +234,22 @@ public class PostService{
         postrepository.save(post);
 
         return toResponse(post);
+    }
+
+    /**
+     * Removes the post's accepted answer and takes back its rewards, exactly as
+     * unacceptAnswer does. Used before the accepted comment is deleted, so that
+     * accept, delete and repost cannot farm reputation.
+     */
+    @Transactional
+    public void clearAcceptedAnswer(Post post) {
+        Comment accepted = post.getAcceptedAnswer();
+        if (accepted == null) return;
+        applyAcceptRewards(post, accepted, -1);
+        post.setAcceptedAnswer(null);
+        if (post.getStatus() == PostStatus.SOLVED)
+            post.setStatus(PostStatus.OPEN);
+        postrepository.saveAndFlush(post);
     }
 
     private static boolean isSelfAnswer(Post post, Comment comment) {

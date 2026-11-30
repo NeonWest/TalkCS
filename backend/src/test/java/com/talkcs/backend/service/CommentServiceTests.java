@@ -33,6 +33,7 @@ class CommentServiceTests {
     @Mock private BadgeService badgeService;
     @Mock private MentionService mentionService;
     @Mock private NotificationService notificationService;
+    @Mock private PostService postService;
     @InjectMocks private CommentService commentService;
 
     @AfterEach
@@ -151,6 +152,21 @@ class CommentServiceTests {
     }
 
     @Test
+    void deleteComment_leavesAcceptedAnswerOutsideSubtreeAlone() {
+        SecurityTestSupport.setAuth("a@t.com");
+        Post p = Post.builder().id(5L).build();
+        Comment target = Comment.builder().id(1L).author(author()).post(p).build();
+        p.setAcceptedAnswer(Comment.builder().id(3L).author(other()).post(p).build());
+        when(commentrepository.findById(1L)).thenReturn(Optional.of(target));
+        when(commentrepository.findByParentId(1L)).thenReturn(List.of());
+
+        commentService.deleteComment(1L);
+
+        verifyNoInteractions(postService);
+        verify(commentrepository).delete(target);
+    }
+
+    @Test
     void createComment_rejectsParentFromAnotherPost() {
         SecurityTestSupport.setAuth("o@t.com");
         when(userrepository.findByEmail(any())).thenReturn(Optional.of(other()));
@@ -190,8 +206,7 @@ class CommentServiceTests {
 
         commentService.deleteComment(1L);
 
-        assertThat(p.getAcceptedAnswer()).isNull();
-        verify(postrepository).saveAndFlush(p);
+        verify(postService).clearAcceptedAnswer(p);
         verify(voteRepository).deleteByCommentIdIn(List.of(1L, 2L));
         verify(commentrepository).delete(parent);
     }

@@ -28,6 +28,7 @@ public class CommentService{
     private final BadgeService badgeService;
     private final MentionService mentionService;
     private final NotificationService notificationService;
+    private final PostService postService;
 
     public Map<String, Object> getCommentsByPostId(Long Id, int page, int size){
         PageRequest pageable = PageRequest.of(page, size, Sort.by("createdAt").ascending());
@@ -162,10 +163,8 @@ public class CommentService{
         // Replies are removed with the comment, so clean up for the whole subtree.
         List<Long> subtreeIds = new ArrayList<>();
         collectSubtreeIds(comment, subtreeIds);
-        if (post.getAcceptedAnswer() != null && subtreeIds.contains(post.getAcceptedAnswer().getId())) {
-            post.setAcceptedAnswer(null);
-            postrepository.saveAndFlush(post);
-        }
+        if (post.getAcceptedAnswer() != null && subtreeIds.contains(post.getAcceptedAnswer().getId()))
+            postService.clearAcceptedAnswer(post);
         voteRepository.deleteByCommentIdIn(subtreeIds);
         commentrepository.delete(comment);
         return postId;

@@ -379,10 +379,15 @@ class PostServiceTests {
         p.setAcceptedAnswer(c);
         when(postRepository.findById(1L)).thenReturn(Optional.of(p));
         when(commentRepository.findByPostId(1L)).thenReturn(List.of(c));
+        when(categoryReputationRepository.adjustReputation(2L, 1L, -15)).thenReturn(1);
 
         postService.deletePost(1L);
 
         assertThat(p.getAcceptedAnswer()).isNull();
+        // Accept rewards are taken back before the answer disappears.
+        verify(userRepository).adjustReputation(2L, -15);
+        verify(userRepository).adjustReputation(1L, -2);
+        verify(categoryReputationRepository).adjustReputation(2L, 1L, -15);
         verify(postRepository).saveAndFlush(p);
         verify(voteRepository).deleteByCommentIdIn(List.of(5L));
         verify(voteRepository).deleteByPostId(1L);

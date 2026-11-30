@@ -107,6 +107,11 @@ class PostCommentIntegrityIntegrationTests {
         assertThat(commentRepository.countByPostId(p.getId())).isZero();
         assertThat(voteRepository.count()).isEqualTo(votesBefore);
         assertThat(bookmarkRepository.count()).isEqualTo(bookmarksBefore);
+        // Accept rewards are reverted; vote reputation stays.
+        assertThat(reputation(voter)).isEqualTo(-1);
+        assertThat(categoryReputation(voter, cat)).isEqualTo(-1);
+        assertThat(reputation(asker)).isEqualTo(1);
+        assertThat(reputation(answerer)).isEqualTo(1);
     }
 
     @Test
@@ -134,8 +139,15 @@ class PostCommentIntegrityIntegrationTests {
         assertThat(postId).isEqualTo(p.getId());
         assertThat(commentRepository.findById(parent.getId())).isEmpty();
         assertThat(commentRepository.findById(reply.getId())).isEmpty();
-        assertThat(postRepository.findById(p.getId()).orElseThrow().getAcceptedAnswer()).isNull();
+        Post reloaded = postRepository.findById(p.getId()).orElseThrow();
+        assertThat(reloaded.getAcceptedAnswer()).isNull();
+        assertThat(reloaded.getStatus()).isEqualTo(PostStatus.OPEN);
         assertThat(voteRepository.count()).isEqualTo(votesBefore);
+        // Only the +1 vote remains; the +15 accept reward is gone.
+        assertThat(reputation(voter)).isEqualTo(1);
+        assertThat(categoryReputation(voter, cat)).isEqualTo(1);
+        assertThat(reputation(asker)).isZero();
+        assertThat(reputation(answerer)).isEqualTo(1);
     }
 
     @Test
