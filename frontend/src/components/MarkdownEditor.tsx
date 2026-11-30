@@ -1,6 +1,7 @@
 import MDEditor from '@uiw/react-md-editor';
 import '@uiw/react-md-editor/markdown-editor.css';
 import { useTheme } from '../context/useTheme';
+import { safeMarkdownRehypePlugins } from '../lib/markdown';
 
 interface Props {
     value: string;
@@ -22,6 +23,7 @@ export default function MarkdownEditor({ value, onChange, placeholder = 'Write..
                 value={value}
                 onChange={v => onChange(v ?? '')}
                 preview="edit"
+                previewOptions={{ rehypePlugins: safeMarkdownRehypePlugins }}
                 hideToolbar={false}
                 visibleDragbar={false}
                 textareaProps={{ placeholder }}
