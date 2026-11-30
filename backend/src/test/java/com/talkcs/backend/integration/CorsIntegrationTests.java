@@ -8,6 +8,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -44,5 +45,36 @@ class CorsIntegrationTests {
                 .header("Access-Control-Request-Method", "POST"))
             .andExpect(status().isForbidden())
             .andExpect(header().doesNotExist("Access-Control-Allow-Origin"));
+    }
+
+    /**
+     * Behind Render's HTTPS proxy the app sees plain http, so without the forwarded headers a
+     * page's own POST looked cross-origin and was refused unless its address was app.base-url.
+     * Both the custom domain and the onrender.com address must work.
+     */
+    @Test
+    void sameSitePostThroughTheProxy_isNotRejectedAsCrossOrigin() throws Exception {
+        for (String host : new String[]{"talkcs.onrender.com", "talkcs.example.org"}) {
+            mockMvc.perform(post("/api/auth/login")
+                    .header("Origin", "https://" + host)
+                    .header("X-Forwarded-Proto", "https")
+                    .header("X-Forwarded-Host", host)
+                    .header("X-Forwarded-Port", "443")
+                    .contentType("application/json")
+                    .content("{\"email\":\"nobody@example.org\",\"password\":\"wrong-password\"}"))
+                // a failed login (400), not a CORS rejection (403)
+                .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void postFromAnotherSite_isStillRejected() throws Exception {
+        mockMvc.perform(post("/api/auth/login")
+                .header("Origin", "https://evil.example.com")
+                .header("X-Forwarded-Proto", "https")
+                .header("X-Forwarded-Host", "talkcs.onrender.com")
+                .contentType("application/json")
+                .content("{\"email\":\"nobody@example.org\",\"password\":\"wrong-password\"}"))
+            .andExpect(status().isForbidden());
     }
 }
