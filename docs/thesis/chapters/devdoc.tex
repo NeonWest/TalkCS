@@ -60,7 +60,7 @@ possible, widely used open-source components were preferred over custom solution
 \subsection*{Backend}
 
 \begin{itemize}
-  \item \textbf{Java 21:} the current long-term-support release of Java, used for its
+  \item \textbf{Java 21:} a long-term-support release of Java, used for its
     strong static typing, records, switch expressions, and the large ecosystem of
     enterprise libraries~\cite{java}.
   \item \textbf{Spring Boot 4.0:} an opinionated framework built on the Spring Framework
@@ -278,7 +278,7 @@ The repository is a monorepo containing both parts of the application.
 Table~\ref{tab:dirs} describes the top-level structure, and Code~\ref{lst:tree} shows
 the source layout in more detail.
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \small
   \begin{tabularx}{\textwidth}{@{}l X@{}}
@@ -485,6 +485,7 @@ Table~\ref{tab:services} summarizes the responsibility of each service.
 \end{longtable}
 
 \subsection{REST API}
+\label{sec:rest-api}
 
 All endpoints are located under the \url{/api} prefix, accept and return JSON (except
 file uploads and downloads), and require a valid JWT unless marked as public.
@@ -676,7 +677,7 @@ Table~\ref{tab:pages}. Routes that require authentication are wrapped in the
 \code{ProtectedRoute} component, which redirects unauthenticated users to the login
 page. Unknown paths redirect to the home page.
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \small
   \begin{tabularx}{\textwidth}{@{}l l X c@{}}
@@ -1118,10 +1119,10 @@ automatically. The application was developed and tested on the following system:
 
 \begin{itemize}
   \item Operating System: macOS
-  \item Java: OpenJDK 21
+  \item Java: JDK 21 (Oracle)
   \item PostgreSQL: 16
-  \item Node.js: 20.x LTS with npm 10.x
-  \item Browsers: Google Chrome and Safari
+  \item Node.js: 24 with npm 11
+  \item Browsers: Mozilla Firefox and Chromium
 \end{itemize}
 
 \subsection{Prerequisites}

@@ -187,7 +187,7 @@ thirteen seconds. Code coverage is measured with JaCoCo, which is configured in 
 an HTML report after every test run (\code{backend/\allowbreak build/\allowbreak reports/\allowbreak jacoco/\allowbreak test/\allowbreak html}).
 Table~\ref{tab:coverage} summarizes the coverage per package.
 
-\begin{table}[H]
+\begin{table}[!htbp]
   \centering
   \small
   \begin{tabular}{@{}l r r@{}}
@@ -244,7 +244,7 @@ instance is replaced by a mock (\code{vi.mock('./api')}). The tests verify that 
 function calls the correct HTTP method and URL, encodes the query parameters correctly
 (for example, that \code{getPosts} omits \code{categoryId} when it is not given), sends
 the expected request body, and returns the data of the response. These tests guard the
-contract between the frontend and the REST API described in Section~\ref{sec:architecture}.
+contract between the frontend and the REST API described in Section~\ref{sec:rest-api}.
 The test of the shared instance itself checks that it uses relative URLs, attaches the
 stored token to every request, and opens the WebSocket connection on the relative
 \code{/ws} endpoint.
@@ -255,13 +255,22 @@ Components are rendered with React Testing Library and tested from the user's
 perspective, by finding elements by their label or text and simulating user input.
 Table~\ref{tab:fe-tests} lists the covered components.
 
-\begin{table}[htbp]
-  \centering
-  \small
-  \begin{tabularx}{\textwidth}{@{}l X@{}}
-    \toprule
-    \textbf{Component} & \textbf{Tests covered} \\
-    \midrule
+{\small
+\begin{longtable}{@{}l >{\raggedright\arraybackslash}p{0.72\textwidth}@{}}
+  \toprule
+  \textbf{Component} & \textbf{Tests covered} \\
+  \midrule
+  \endfirsthead
+  \toprule
+  \textbf{Component} & \textbf{Tests covered} \\
+  \midrule
+  \endhead
+  \bottomrule
+  \endfoot
+  \bottomrule
+  \caption{Frontend page, hook and component test coverage}
+  \label{tab:fe-tests}
+  \endlastfoot
     \code{LoginPage} & Renders inputs; validation errors on empty submit; calls the login API on valid input; shows an error on failed login; explains an unconfirmed address and offers a new link \\
     \code{RegisterPage} & Renders fields; minimum length error for short passwords; rejects invalid usernames; asks to confirm the e-mail address and can resend the link \\
     \code{VerifyEmailPage} & Confirms with the token and the password; keeps the form after a wrong password; errors for invalid, expired and missing links and for a username taken meanwhile \\
@@ -281,11 +290,8 @@ Table~\ref{tab:fe-tests} lists the covered components.
     \code{markdown} & Mentions are linked outside code, e-mails and URLs; dangerous HTML is removed while code highlighting is kept \\
     \code{dates} & Local calendar days around midnight; month steps at month ends and year boundaries \\
     \code{Button}, \code{utils} & Variants and class name merging \\
-    \bottomrule
-  \end{tabularx}
-  \caption{Frontend page, hook and component test coverage}
-  \label{tab:fe-tests}
-\end{table}
+\end{longtable}
+}
 
 The WebSocket hooks are tested by mocking the STOMP client: the tests capture the
 \code{onConnect} callback, invoke it manually, deliver fake message frames, and assert
@@ -293,7 +299,7 @@ that the hook subscribes to the right destination, forwards the events, and deac
 the client when the component unmounts. In total the frontend suite contains 148 tests in
 35 files, and all of them pass.
 
-\screenshot[!htb]{frontend-tests}{Vitest output of the frontend test suite}{fig:frontend-tests}{0.85}
+\screenshot[!htb]{frontend-tests}{Vitest output of the frontend test suite}{fig:frontend-tests}{0.62}
 
 \FloatBarrier
 \subsection{Manual Testing}
@@ -305,10 +311,10 @@ interface in the browser. The manual tests focused on aspects that are hard to a
 \begin{itemize}
   \item real-time behaviour with two browsers logged in as different users (live comments,
     live post lists, chat delivery and unread counters);
-  \item the role-dependent user interface for Student, Professor and Admin accounts;
+  \item the role-dependent user interface for Student, Professor and Admin accounts,
+    in both the dark and the light theme;
   \item the responsive layout on narrow screens, from 320 pixels wide, using the
     browser's device emulation;
-  \item the dark and light themes on every page;
   \item file uploads and downloads of different types and sizes, including the 50~MB
     limit;
   \item the password reset e-mail and link, and the delivery of notification e-mails.
