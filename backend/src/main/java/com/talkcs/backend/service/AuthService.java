@@ -14,6 +14,9 @@ import java.util.Locale;
 @Service
 @RequiredArgsConstructor
 public class AuthService {
+
+    static final String DELETED_USER_PREFIX = "deleted_user_";
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtUtils jwtUtils;
@@ -24,6 +27,10 @@ public class AuthService {
      * unconfirmed attempt reserves neither the email nor the username. Returns the stored email.
      */
     public String register(RegisterRequest request){
+        // AdminService.deleteUser renames deleted accounts to deleted_user_<id>
+        if (request.getUsername().toLowerCase(Locale.ROOT).startsWith(DELETED_USER_PREFIX)) {
+            throw new RuntimeException("This username is reserved");
+        }
         String email = normalizeEmail(request.getEmail());
         if(userRepository.existsByEmailIgnoreCase(email)){
             throw new RuntimeException("Email already exists");

@@ -36,7 +36,7 @@ describe('RegisterPage', () => {
 
     it('shows minLength error when password too short', async () => {
         renderPage();
-        fireEvent.input(screen.getByPlaceholderText(/yourname/i), { target: { value: 'u' } });
+        fireEvent.input(screen.getByPlaceholderText(/yourname/i), { target: { value: 'user1' } });
         fireEvent.input(screen.getByPlaceholderText(/you@university.edu/i), { target: { value: 'u@t.com' } });
         fireEvent.input(screen.getByPlaceholderText(/min. 8 characters/i), { target: { value: 'short' } });
         fireEvent.click(screen.getByRole('button'));
@@ -45,15 +45,27 @@ describe('RegisterPage', () => {
         });
     });
 
-    it('calls registerApi on valid submit', async () => {
-        (authApi.register as ReturnType<typeof vi.fn>).mockResolvedValue({ email: 'u@t.com', message: 'Check your email' });
+    it('rejects a username with characters other than letters, digits and underscores', async () => {
         renderPage();
-        fireEvent.input(screen.getByPlaceholderText(/yourname/i), { target: { value: 'u' } });
+        fireEvent.input(screen.getByPlaceholderText(/yourname/i), { target: { value: 'a b' } });
         fireEvent.input(screen.getByPlaceholderText(/you@university.edu/i), { target: { value: 'u@t.com' } });
         fireEvent.input(screen.getByPlaceholderText(/min. 8 characters/i), { target: { value: 'Password1!' } });
         fireEvent.click(screen.getByRole('button'));
         await waitFor(() => {
-            expect(authApi.register).toHaveBeenCalledWith({ username: 'u', email: 'u@t.com', password: 'Password1!' });
+            expect(screen.getByText(/3-30 letters, digits or underscores/i)).toBeInTheDocument();
+        });
+        expect(authApi.register).not.toHaveBeenCalled();
+    });
+
+    it('calls registerApi on valid submit', async () => {
+        (authApi.register as ReturnType<typeof vi.fn>).mockResolvedValue({ email: 'u@t.com', message: 'Check your email' });
+        renderPage();
+        fireEvent.input(screen.getByPlaceholderText(/yourname/i), { target: { value: 'user1' } });
+        fireEvent.input(screen.getByPlaceholderText(/you@university.edu/i), { target: { value: 'u@t.com' } });
+        fireEvent.input(screen.getByPlaceholderText(/min. 8 characters/i), { target: { value: 'Password1!' } });
+        fireEvent.click(screen.getByRole('button'));
+        await waitFor(() => {
+            expect(authApi.register).toHaveBeenCalledWith({ username: 'user1', email: 'u@t.com', password: 'Password1!' });
         });
     });
 
@@ -61,7 +73,7 @@ describe('RegisterPage', () => {
         (authApi.register as ReturnType<typeof vi.fn>).mockResolvedValue({ email: 'u@t.com', message: 'Check your email' });
         (authApi.resendVerification as ReturnType<typeof vi.fn>).mockResolvedValue('ok');
         renderPage();
-        fireEvent.input(screen.getByPlaceholderText(/yourname/i), { target: { value: 'u' } });
+        fireEvent.input(screen.getByPlaceholderText(/yourname/i), { target: { value: 'user1' } });
         fireEvent.input(screen.getByPlaceholderText(/you@university.edu/i), { target: { value: 'u@t.com' } });
         fireEvent.input(screen.getByPlaceholderText(/min. 8 characters/i), { target: { value: 'Password1!' } });
         fireEvent.click(screen.getByRole('button'));

@@ -58,6 +58,15 @@ class AuthServiceTests {
     }
 
     @Test
+    void register_refusesTheDeletedUserPrefix() {
+        RegisterRequest req = registerReq();
+        req.setUsername("Deleted_User_7");
+
+        assertThatThrownBy(() -> authService.register(req)).hasMessage("This username is reserved");
+        verifyNoInteractions(emailVerificationService);
+    }
+
+    @Test
     void register_normalizesEmailToLowercase() {
         RegisterRequest req = registerReq();
         req.setEmail("  New@Test.COM ");

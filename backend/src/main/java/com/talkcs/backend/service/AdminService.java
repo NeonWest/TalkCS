@@ -111,7 +111,7 @@ public class AdminService {
         ensureNotLastAdmin(user);
         // Outstanding reset tokens would let someone take over the anonymized account
         passwordResetTokenRepository.deleteByUser(user);
-        user.setUsername("deleted_user_" + userId);
+        user.setUsername(AuthService.DELETED_USER_PREFIX + userId);
         user.setEmail("deleted_" + userId + "@deleted.invalid");
         user.setPassword("");
         user.setBio(null);

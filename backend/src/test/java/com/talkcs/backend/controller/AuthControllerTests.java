@@ -42,7 +42,7 @@ class AuthControllerTests {
     @Test
     void register_returns200() throws Exception {
         RegisterRequest req = new RegisterRequest();
-        req.setUsername("u"); req.setEmail("u@t.com"); req.setPassword("Password1!");
+        req.setUsername("user1"); req.setEmail("u@t.com"); req.setPassword("Password1!");
         when(authService.register(any())).thenReturn("u@t.com");
 
         mockMvc.perform(post("/api/auth/register")
@@ -55,9 +55,24 @@ class AuthControllerTests {
     }
 
     @Test
+    void register_returns400OnUsernameWithInvalidCharacters() throws Exception {
+        for (String name : new String[]{"me", "a b", "ali@ce", "x".repeat(31), "../admin", "ünal"}) {
+            RegisterRequest req = new RegisterRequest();
+            req.setUsername(name); req.setEmail("u@t.com"); req.setPassword("Password1!");
+
+            mockMvc.perform(post("/api/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(req)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().string(org.hamcrest.Matchers.startsWith("username: ")));
+        }
+        verifyNoInteractions(authService);
+    }
+
+    @Test
     void register_returns400OnInvalidEmail() throws Exception {
         RegisterRequest req = new RegisterRequest();
-        req.setUsername("u"); req.setEmail("not-email"); req.setPassword("Password1!");
+        req.setUsername("user1"); req.setEmail("not-email"); req.setPassword("Password1!");
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
@@ -68,7 +83,7 @@ class AuthControllerTests {
     @Test
     void register_returns400OnShortPassword() throws Exception {
         RegisterRequest req = new RegisterRequest();
-        req.setUsername("u"); req.setEmail("u@t.com"); req.setPassword("short");
+        req.setUsername("user1"); req.setEmail("u@t.com"); req.setPassword("short");
 
         mockMvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)

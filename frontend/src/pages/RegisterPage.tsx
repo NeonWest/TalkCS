@@ -76,7 +76,13 @@ export default function RegisterPage() {
                                     type="text"
                                     placeholder="yourname"
                                     className="w-full bg-muted border border-border rounded text-foreground text-sm px-3 py-2 focus:outline-none focus:border-primary focus:ring-1 focus:ring-primary"
-                                    {...register('username', { required: 'Username is required' })}
+                                    {...register('username', {
+                                        required: 'Username is required',
+                                        pattern: {
+                                            value: /^[A-Za-z0-9_]{3,30}$/,
+                                            message: 'Use 3-30 letters, digits or underscores',
+                                        },
+                                    })}
                                 />
                                 {errors.username && <p className="text-destructive text-xs mt-1">{errors.username.message}</p>}
                             </div>
