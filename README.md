@@ -49,10 +49,10 @@ TalkCS/
 ```
 DB_USERNAME=your_db_user
 DB_PASSWORD=your_db_password
-JWT_SECRET=your_very_long_random_secret_key
+JWT_SECRET=<Base64, at least 32 bytes: openssl rand -base64 64>
 ```
 
-3. Run using the start script (from `backend/`):
+3. Run using the start script (from the project root):
 
 ```bash
 ./start.sh
