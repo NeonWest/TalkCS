@@ -11,12 +11,13 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.User;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /** The JWT filter authenticates valid tokens and degrades to anonymous for anything else. */
@@ -24,7 +25,7 @@ import static org.mockito.Mockito.*;
 class JwtAuthFilterTests {
 
     @Mock private JwtUtils jwtUtils;
-    @Mock private UserDetailsService userDetailsService;
+    @Mock private UserLoader userLoader;
     @Mock private FilterChain chain;
     @InjectMocks private JwtAuthFilter filter;
 
@@ -43,7 +44,7 @@ class JwtAuthFilterTests {
     void validToken_forExistingUser_authenticates() throws Exception {
         when(jwtUtils.validateToken("good")).thenReturn(true);
         when(jwtUtils.getUserNameFromToken("good")).thenReturn("me@t.com");
-        when(userDetailsService.loadUserByUsername("me@t.com"))
+        when(userLoader.loadUserForToken(eq("me@t.com"), any()))
             .thenReturn(new User("me@t.com", "x", List.of()));
         MockHttpServletRequest request = requestWith("Bearer good");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -59,7 +60,7 @@ class JwtAuthFilterTests {
     void validToken_forDeletedUser_continuesUnauthenticated() throws Exception {
         when(jwtUtils.validateToken("stale")).thenReturn(true);
         when(jwtUtils.getUserNameFromToken("stale")).thenReturn("gone@t.com");
-        when(userDetailsService.loadUserByUsername("gone@t.com"))
+        when(userLoader.loadUserForToken(eq("gone@t.com"), any()))
             .thenThrow(new UsernameNotFoundException("gone"));
         MockHttpServletRequest request = requestWith("Bearer stale");
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -79,7 +80,7 @@ class JwtAuthFilterTests {
         filter.doFilter(request, response, chain);
 
         verify(chain).doFilter(request, response);
-        verifyNoInteractions(userDetailsService);
+        verifyNoInteractions(userLoader);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 
@@ -91,7 +92,7 @@ class JwtAuthFilterTests {
         filter.doFilter(request, response, chain);
 
         verify(chain).doFilter(request, response);
-        verifyNoInteractions(jwtUtils, userDetailsService);
+        verifyNoInteractions(jwtUtils, userLoader);
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 }

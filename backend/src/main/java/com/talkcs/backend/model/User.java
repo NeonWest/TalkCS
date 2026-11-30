@@ -1,6 +1,7 @@
 package com.talkcs.backend.model;
 
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import lombok.*;
 
@@ -41,4 +42,15 @@ public class User{
 
     /** Id of the StoredFile with the avatar image (null for none, or an avatar on disk). */
     private Long avatarFileId;
+
+    /**
+     * When the password was last reset, in whole seconds (a JWT's issue time has no
+     * milliseconds). Null when it never changed.
+     */
+    private Instant passwordChangedAt;
+
+    /** A token issued before the last password change belongs to an old session and is refused. */
+    public boolean acceptsTokenIssuedAt(Instant issuedAt) {
+        return passwordChangedAt == null || (issuedAt != null && !issuedAt.isBefore(passwordChangedAt));
+    }
 }

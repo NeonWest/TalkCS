@@ -12,7 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.util.HtmlUtils;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 @Slf4j
@@ -97,6 +99,8 @@ public class PasswordResetService {
         // Update user password
         User user = resetToken.getUser();
         user.setPassword(passwordEncoder.encode(newPassword));
+        // Signs out every session: tokens issued before this moment are refused from now on
+        user.setPasswordChangedAt(Instant.now().truncatedTo(ChronoUnit.SECONDS));
         userRepository.save(user);
 
         // Mark token as used

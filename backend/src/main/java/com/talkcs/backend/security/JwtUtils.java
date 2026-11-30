@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
+import java.time.Instant;
 import java.util.Date;
 
 @Component
@@ -64,6 +65,16 @@ public class JwtUtils {
             .parseSignedClaims(token)
             .getPayload()
             .getSubject();
+    }
+
+    public Instant getIssuedAtFromToken(String token){
+        Date issuedAt = Jwts.parser()
+            .verifyWith(getSigningKey())
+            .build()
+            .parseSignedClaims(token)
+            .getPayload()
+            .getIssuedAt();
+        return issuedAt == null ? null : issuedAt.toInstant();
     }
 
     public boolean validateToken(String token){

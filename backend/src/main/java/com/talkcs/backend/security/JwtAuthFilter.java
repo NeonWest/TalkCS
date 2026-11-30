@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
-import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
@@ -21,7 +20,7 @@ import java.io.IOException;
 public class JwtAuthFilter extends OncePerRequestFilter {
 
     private final JwtUtils jwtUtils;
-    private final UserDetailsService userDetailsService;
+    private final UserLoader userLoader;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -44,10 +43,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         UserDetails userDetails;
         try {
-            userDetails = userDetailsService.loadUserByUsername(username);
+            userDetails = userLoader.loadUserForToken(username, jwtUtils.getIssuedAtFromToken(token));
         } catch (UsernameNotFoundException e) {
-            // Valid signature but the account is gone (e.g. deleted): treat the
-            // request as anonymous so protected endpoints answer 401, not 500.
+            // Valid signature but the account is gone (e.g. deleted) or the token predates a
+            // password reset: treat the request as anonymous so protected endpoints answer 401.
             filterChain.doFilter(request, response);
             return;
         }

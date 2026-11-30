@@ -124,6 +124,8 @@ class PasswordResetServiceTests {
         passwordResetService.resetPassword("ok", "pw");
 
         assertThat(u.getPassword()).isEqualTo("ENC");
+        assertThat(u.getPasswordChangedAt()).isNotNull();
+        assertThat(u.getPasswordChangedAt().getNano()).isZero();
         assertThat(t.isUsed()).isTrue();
         verify(userRepository).save(u);
         verify(tokenRepository).save(t);

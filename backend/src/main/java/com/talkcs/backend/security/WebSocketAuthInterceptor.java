@@ -13,6 +13,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.stereotype.Component;
 
 import java.security.Principal;
+import java.time.Instant;
 import java.util.List;
 
 @Slf4j
@@ -51,7 +52,10 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         String token = authHeader.substring(7);
         if (!jwtUtils.validateToken(token)) return;
         String email = jwtUtils.getUserNameFromToken(token);
-        userRepository.findByEmail(email).ifPresent(user ->
+        Instant issuedAt = jwtUtils.getIssuedAtFromToken(token);
+        userRepository.findByEmail(email)
+                .filter(user -> user.acceptsTokenIssuedAt(issuedAt))
+                .ifPresent(user ->
                 accessor.setUser(new UsernamePasswordAuthenticationToken(user.getEmail(), null, List.of())));
     }
 

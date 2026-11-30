@@ -63,6 +63,20 @@ class WebSocketAuthInterceptorTests {
     }
 
     @Test
+    void connect_withTokenIssuedBeforePasswordReset_staysAnonymous() {
+        java.time.Instant reset = java.time.Instant.parse("2026-11-30T12:00:00Z");
+        when(jwtUtils.validateToken("old")).thenReturn(true);
+        when(jwtUtils.getUserNameFromToken("old")).thenReturn("me@t.com");
+        when(jwtUtils.getIssuedAtFromToken("old")).thenReturn(reset.minusSeconds(60));
+        when(userRepository.findByEmail("me@t.com")).thenReturn(Optional.of(
+            User.builder().id(1L).email("me@t.com").passwordChangedAt(reset).build()));
+
+        Message<?> out = interceptor.preSend(frame(StompCommand.CONNECT, "Bearer old", null, null), channel);
+
+        assertThat(userOf(out)).isNull();
+    }
+
+    @Test
     void connect_withInvalidToken_staysAnonymous() {
         when(jwtUtils.validateToken("bad")).thenReturn(false);
 
