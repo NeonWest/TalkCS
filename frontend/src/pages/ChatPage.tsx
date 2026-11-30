@@ -277,7 +277,7 @@ export default function ChatPage() {
 
                                 {/* Autocomplete Dropdown */}
                                 {showSuggestions && suggestions.length > 0 && (
-                                    <div className="absolute top-full left-0 right-0 mt-3 glass-card rounded-2xl shadow-2xl z-[60] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+                                    <div className="absolute top-full left-0 right-0 mt-3 bg-popover border border-border rounded-2xl shadow-2xl z-[60] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                                         <div className="py-1">
                                             {suggestions.map(sUser => (
                                                 <button

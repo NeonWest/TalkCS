@@ -355,7 +355,7 @@ export default function HomePage() {
                     </section>
 
                     {/* Right Column: Community & Trending */}
-                    <aside className="hidden lg:block w-80 shrink-0 space-y-8 sticky top-20 h-[calc(100vh-5rem)] overflow-y-auto no-scrollbar overscroll-contain pb-10">
+                    <aside className="hidden xl:block w-80 shrink-0 space-y-8 sticky top-20 h-[calc(100vh-5rem)] overflow-y-auto no-scrollbar overscroll-contain pb-10">
                         <div className="bg-card/50 backdrop-blur-xl rounded-[2rem] border border-border p-6 shadow-xl relative overflow-hidden">
                             <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full -mr-16 -mt-16" />
                             <h3 className="text-xs font-black uppercase tracking-[0.2em] text-muted-foreground/60 flex items-center gap-2 mb-6">

@@ -61,7 +61,7 @@ export default function RegisterPage() {
                         <div className="text-center space-y-3">
                             <h2 className="text-foreground text-lg font-semibold">Check your email</h2>
                             <p className="text-muted-foreground text-sm">
-                                We sent a confirmation link to <span className="text-foreground font-medium">{registeredEmail}</span>.
+                                We sent a confirmation link to <span className="text-foreground font-medium break-all">{registeredEmail}</span>.
                                 Click it to activate your account. The link is valid for 24 hours.
                             </p>
                             <ResendVerification email={registeredEmail} />
