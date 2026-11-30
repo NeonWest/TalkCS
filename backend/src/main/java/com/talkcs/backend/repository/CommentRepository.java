@@ -11,5 +11,6 @@ public interface CommentRepository extends JpaRepository<Comment,Long> {
     Page<Comment> findByPostIdAndParentIsNull(Long postId, Pageable pageable);
     List<Comment> findByParentId(Long parentId);
     int countByPostId(Long postId);
+    List<Comment> findByPostId(Long postId);
     long countByAuthorId(Long authorId);
 }

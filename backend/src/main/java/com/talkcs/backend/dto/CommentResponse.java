@@ -10,6 +10,7 @@ import java.util.List;
 @NoArgsConstructor
 public class CommentResponse{
     private Long id;
+    private Long postId;
     private String body;
     private LocalDateTime createdAt;
     private String authorUsername;

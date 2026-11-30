@@ -18,6 +18,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityManager;
 
 
 @Service
@@ -34,6 +37,10 @@ public class PostService{
     private final BookmarkRepository bookmarkRepository;
     private final MentionService mentionService;
     private final NotificationService notificationService;
+    private final EntityManager entityManager;
+
+    private static final int ACCEPTED_ANSWER_REP = 15;
+    private static final int ACCEPTER_REP = 2;
 
     public Map<String, Object> getAllPostsByCategoryId(Long categoryId, int page, int size, String sortBy) {
         Page<Post> postPage;
@@ -51,7 +58,7 @@ public class PostService{
             Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
             postPage = categoryId != null
                 ? postrepository.findByCategoryId(categoryId, pageable)
-                : postrepository.findAll(pageable);
+                : postrepository.findByCategoryArchivedFalse(pageable);
         }
 
         List<PostResponse> posts = postPage.getContent().stream()
@@ -68,11 +75,13 @@ public class PostService{
         return response;
     }
 
+    @Transactional
     public PostResponse createPost(PostRequest request){
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userrepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User Not Found"));
         Category category = categoryrepository.findById(request.getCategoryId()).orElseThrow(() -> new RuntimeException("Category Not Found"));
-
+        if (category.isArchived())
+            throw new RuntimeException("Category is archived");
 
         Set<Tag> tags = resolveTags(request.getTags());
         Post saved = postrepository.save(
@@ -116,6 +125,7 @@ public class PostService{
     return toResponse(saved);
     }
 
+    @Transactional
     public void deletePost(Long id) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String email = auth.getName();
@@ -125,6 +135,15 @@ public class PostService{
             .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         if (!post.getAuthor().getEmail().equals(email) && !isAdmin)
             throw new RuntimeException("Unauthorized");
+        // posts.accepted_answer_id points at one of the comments about to be removed.
+        if (post.getAcceptedAnswer() != null) {
+            post.setAcceptedAnswer(null);
+            postrepository.saveAndFlush(post);
+        }
+        List<Long> commentIds = commentrepository.findByPostId(id).stream().map(Comment::getId).toList();
+        if (!commentIds.isEmpty()) voteRepository.deleteByCommentIdIn(commentIds);
+        voteRepository.deleteByPostId(id);
+        bookmarkRepository.deleteByPostId(id);
         postrepository.delete(post);
     }
 
@@ -143,6 +162,7 @@ public class PostService{
             .map(Vote::getValue).orElse(0);
     }
 
+    @Transactional
     public PostResponse setStatus(Long id, String status) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String email = auth.getName();
@@ -150,36 +170,43 @@ public class PostService{
         boolean isAdmin = auth.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         if (!post.getAuthor().getEmail().equals(email) && !isAdmin)
             throw new RuntimeException("Unauthorized");
-        post.setStatus(PostStatus.valueOf(status.toUpperCase()));
+        PostStatus newStatus = PostStatus.valueOf(status.toUpperCase());
+        // Reopening means the accepted answer no longer stands, so its rewards go too.
+        if (newStatus == PostStatus.OPEN && post.getAcceptedAnswer() != null) {
+            applyAcceptRewards(post, post.getAcceptedAnswer(), -1);
+            post.setAcceptedAnswer(null);
+        }
+        post.setStatus(newStatus);
         return toResponse(postrepository.save(post));
     }
 
+    @Transactional
     public PostResponse acceptAnswer(Long postId, Long commentId) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         Post post = postrepository.findById(postId).orElseThrow(() -> new RuntimeException("Post not found"));
         if (!post.getAuthor().getEmail().equals(email))
             throw new RuntimeException("Only post author can accept answers");
         Comment comment = commentrepository.findById(commentId).orElseThrow(() -> new RuntimeException("Comment not found"));
+        if (!comment.getPost().getId().equals(post.getId()))
+            throw new RuntimeException("Comment does not belong to this post");
+
+        Comment previous = post.getAcceptedAnswer();
+        if (previous != null && previous.getId().equals(comment.getId()))
+            return toResponse(post);
+        if (previous != null)
+            applyAcceptRewards(post, previous, -1);
 
         post.setAcceptedAnswer(comment);
         post.setStatus(PostStatus.SOLVED);
         postrepository.save(post);
 
-        // +15 rep to commenter, +2 rep to post author
         User commenter = comment.getAuthor();
-        commenter.setReputation(commenter.getReputation() + 15);
-        userrepository.save(commenter);
-
         User poster = post.getAuthor();
-        poster.setReputation(poster.getReputation() + 2);
-        userrepository.save(poster);
+        // Accepting your own answer earns nothing.
+        if (isSelfAnswer(post, comment))
+            return toResponse(post);
 
-        // +15 category rep to commenter for accepted answer
-        CategoryReputation cr = categoryReputationRepository
-            .findByUserIdAndCategoryId(commenter.getId(), post.getCategory().getId())
-            .orElseGet(() -> CategoryReputation.builder().user(commenter).category(post.getCategory()).build());
-        cr.setReputation(cr.getReputation() + 15);
-        categoryReputationRepository.save(cr);
+        applyAcceptRewards(post, comment, 1);
 
         notificationService.notify(commenter,
             Notification.NotificationType.ACCEPTED_ANSWER,
@@ -194,6 +221,7 @@ public class PostService{
         return toResponse(post);
     }
 
+    @Transactional
     public PostResponse unacceptAnswer(Long postId) {
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         Post post = postrepository.findById(postId).orElseThrow(() -> new RuntimeException("Post not found"));
@@ -202,19 +230,38 @@ public class PostService{
         if (post.getAcceptedAnswer() == null)
             return toResponse(post);
 
-        User commenter = post.getAcceptedAnswer().getAuthor();
-        commenter.setReputation(Math.max(0, commenter.getReputation() - 15));
-        userrepository.save(commenter);
-
-        User poster = post.getAuthor();
-        poster.setReputation(Math.max(0, poster.getReputation() - 2));
-        userrepository.save(poster);
+        applyAcceptRewards(post, post.getAcceptedAnswer(), -1);
 
         post.setAcceptedAnswer(null);
         post.setStatus(PostStatus.OPEN);
         postrepository.save(post);
 
         return toResponse(post);
+    }
+
+    private static boolean isSelfAnswer(Post post, Comment comment) {
+        return comment.getAuthor().getId().equals(post.getAuthor().getId());
+    }
+
+    /**
+     * Grants (sign = 1) or reverts (sign = -1) the accepted-answer rewards:
+     * +15 global and category reputation to the commenter, +2 to the post author.
+     * Self-accepted answers carry no rewards, so there is nothing to revert either.
+     */
+    private void applyAcceptRewards(Post post, Comment comment, int sign) {
+        if (isSelfAnswer(post, comment)) return;
+        User commenter = comment.getAuthor();
+        User poster = post.getAuthor();
+        int answerDelta = sign * ACCEPTED_ANSWER_REP;
+        userrepository.adjustReputation(commenter.getId(), answerDelta);
+        userrepository.adjustReputation(poster.getId(), sign * ACCEPTER_REP);
+        if (categoryReputationRepository.adjustReputation(commenter.getId(), post.getCategory().getId(), answerDelta) == 0) {
+            categoryReputationRepository.save(CategoryReputation.builder()
+                .user(commenter).category(post.getCategory()).reputation(answerDelta).build());
+        }
+        // Keep the managed entities in step with the rows the UPDATEs changed.
+        entityManager.refresh(commenter);
+        entityManager.refresh(poster);
     }
 
     private PostResponse toResponse(Post post) {
@@ -267,6 +314,10 @@ public class PostService{
     }
 
     public List<PostResponse> getUserBookmarks(String username) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        User current = auth == null ? null : userrepository.findByEmail(auth.getName()).orElse(null);
+        if (current == null || !current.getUsername().equals(username))
+            throw new AccessDeniedException("You can only view your own bookmarks");
         User user = userrepository.findByUsername(username).orElseThrow(() -> new RuntimeException("User not found"));
         return bookmarkRepository.findByUserId(user.getId()).stream()
             .map(b -> toResponse(b.getPost()))

@@ -17,6 +17,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.any;
 
 @ExtendWith(MockitoExtension.class)
 class ResourceServiceTests {
@@ -80,5 +81,19 @@ class ResourceServiceTests {
         assertThat(d.filePath()).isEqualTo("uploads/x_notes.pdf");
         assertThat(d.fileName()).isEqualTo("notes.pdf");
         assertThat(d.fileType()).isEqualTo("application/pdf");
+    }
+
+    @Test
+    void uploadResource_rejectsArchivedCategory() {
+        SecurityTestSupport.setAuth("up@t.com", "STUDENT");
+        when(userRepository.findByEmail("up@t.com")).thenReturn(Optional.of(User.builder().id(1L).email("up@t.com").build()));
+        when(categoryRepository.findById(3L)).thenReturn(Optional.of(
+            com.talkcs.backend.model.Category.builder().id(3L).name("Old").archived(true).build()));
+        org.springframework.web.multipart.MultipartFile file = mock(org.springframework.web.multipart.MultipartFile.class);
+
+        assertThatThrownBy(() -> resourceService.uploadResource(file, "t", "d", 3L))
+            .hasMessage("Category is archived");
+        verifyNoInteractions(file);
+        verify(resourceRepository, never()).save(any());
     }
 }

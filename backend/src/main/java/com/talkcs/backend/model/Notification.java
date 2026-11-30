@@ -16,6 +16,7 @@ public class Notification {
     @Enumerated(EnumType.STRING)
     private NotificationType type;
 
+    @Column(columnDefinition = "TEXT")
     private String message;
     private String link;
 

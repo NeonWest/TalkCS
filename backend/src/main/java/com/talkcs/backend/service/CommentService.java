@@ -14,6 +14,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.ArrayList;
 
 
 @Service 
@@ -68,6 +70,7 @@ public class CommentService{
         .build()).toList();
     }
     
+    @Transactional
     public CommentResponse createComment(CommentRequest request){
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User user = userrepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User Not Found"));
@@ -76,7 +79,9 @@ public class CommentService{
         if (request.getParentId() != null) {
             parent = commentrepository.findById(request.getParentId())
             .orElseThrow(() -> new RuntimeException("Parent Not Found"));
-}
+            if (!parent.getPost().getId().equals(post.getId()))
+                throw new RuntimeException("Parent comment belongs to a different post");
+        }
 
         Comment saved = commentrepository.save(
             Comment.builder()
@@ -108,6 +113,7 @@ public class CommentService{
 
         return CommentResponse.builder()
         .id(saved.getId())
+        .postId(post.getId())
         .body(saved.getBody())
         .authorUsername(saved.getAuthor().getUsername())
         .authorLevel(UserService.getLevelTitle(saved.getAuthor().getReputation()))
@@ -129,6 +135,7 @@ public class CommentService{
     Comment saved = commentrepository.save(comment);
     return CommentResponse.builder()
         .id(saved.getId())
+        .postId(saved.getPost().getId())
         .body(saved.getBody())
         .authorUsername(saved.getAuthor().getUsername())
         .authorLevel(UserService.getLevelTitle(saved.getAuthor().getReputation()))
@@ -140,6 +147,7 @@ public class CommentService{
         .build();
     }
 
+    @Transactional
     public Long deleteComment(Long id) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         String email = auth.getName();
@@ -149,9 +157,24 @@ public class CommentService{
             .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
         if (!comment.getAuthor().getEmail().equals(email) && !isAdmin)
             throw new RuntimeException("Unauthorized");
-        Long postId = comment.getPost().getId();
+        Post post = comment.getPost();
+        Long postId = post.getId();
+        // Replies are removed with the comment, so clean up for the whole subtree.
+        List<Long> subtreeIds = new ArrayList<>();
+        collectSubtreeIds(comment, subtreeIds);
+        if (post.getAcceptedAnswer() != null && subtreeIds.contains(post.getAcceptedAnswer().getId())) {
+            post.setAcceptedAnswer(null);
+            postrepository.saveAndFlush(post);
+        }
+        voteRepository.deleteByCommentIdIn(subtreeIds);
         commentrepository.delete(comment);
         return postId;
+    }
+
+    private void collectSubtreeIds(Comment comment, List<Long> ids) {
+        ids.add(comment.getId());
+        for (Comment child : commentrepository.findByParentId(comment.getId()))
+            collectSubtreeIds(child, ids);
     }
 
     private int getCommentVoteScore(Long commentId) {

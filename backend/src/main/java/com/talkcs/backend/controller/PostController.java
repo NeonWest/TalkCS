@@ -32,7 +32,7 @@ public class PostController{
     @PostMapping
     public ResponseEntity<PostResponse> createPost(@Valid @RequestBody PostRequest request){
         PostResponse response = postservice.createPost(request);
-        messagingTemplate.convertAndSend("/topic/category/" + request.getCategoryId(),
+        messagingTemplate.convertAndSend("/topic/category/" + response.getCategoryId(),
                 (Object) Map.of("action", "created", "post", response));
         return ResponseEntity.ok(response);
     }
@@ -45,7 +45,7 @@ public class PostController{
     @PutMapping("/{id}")
     public ResponseEntity<PostResponse> editPost(@PathVariable Long id, @Valid @RequestBody PostRequest request) {
         PostResponse response = postservice.editPost(id, request);
-        messagingTemplate.convertAndSend("/topic/category/" + request.getCategoryId(),
+        messagingTemplate.convertAndSend("/topic/category/" + response.getCategoryId(),
                 (Object) Map.of("action", "updated", "post", response));
         return ResponseEntity.ok(response);
     }

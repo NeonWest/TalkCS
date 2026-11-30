@@ -11,14 +11,19 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import jakarta.persistence.EntityManager;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.util.List;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -35,6 +40,7 @@ class PostServiceTests {
     @Mock private BookmarkRepository bookmarkRepository;
     @Mock private MentionService mentionService;
     @Mock private NotificationService notificationService;
+    @Mock private EntityManager entityManager;
     @InjectMocks private PostService postService;
 
     @AfterEach
@@ -133,13 +139,15 @@ class PostServiceTests {
         Comment c = Comment.builder().id(5L).author(commenter).post(p).build();
         when(postRepository.findById(1L)).thenReturn(Optional.of(p));
         when(commentRepository.findById(5L)).thenReturn(Optional.of(c));
-        when(categoryReputationRepository.findByUserIdAndCategoryId(any(), any())).thenReturn(Optional.empty());
 
         postService.acceptAnswer(1L, 5L);
 
         assertThat(p.getStatus()).isEqualTo(PostStatus.SOLVED);
         assertThat(p.getAcceptedAnswer()).isEqualTo(c);
-        assertThat(commenter.getReputation()).isEqualTo(35);
+        verify(userRepository).adjustReputation(2L, 15);
+        verify(userRepository).adjustReputation(1L, 2);
+        verify(categoryReputationRepository).adjustReputation(2L, 1L, 15);
+        verify(categoryReputationRepository).save(any(CategoryReputation.class));
         verify(notificationService).notify(eq(commenter), eq(Notification.NotificationType.ACCEPTED_ANSWER), anyString(), anyString());
         verify(badgeService).awardAnswerAcceptedBadge(commenter);
     }
@@ -165,12 +173,16 @@ class PostServiceTests {
         c.setPost(p);
         when(postRepository.findById(1L)).thenReturn(Optional.of(p));
 
+        when(categoryReputationRepository.adjustReputation(2L, 1L, -15)).thenReturn(1);
+
         postService.unacceptAnswer(1L);
 
         assertThat(p.getStatus()).isEqualTo(PostStatus.OPEN);
         assertThat(p.getAcceptedAnswer()).isNull();
-        assertThat(commenter.getReputation()).isEqualTo(5);
-        assertThat(auth.getReputation()).isEqualTo(8);
+        verify(userRepository).adjustReputation(2L, -15);
+        verify(userRepository).adjustReputation(1L, -2);
+        verify(categoryReputationRepository).adjustReputation(2L, 1L, -15);
+        verify(categoryReputationRepository, never()).save(any());
     }
 
     @Test
@@ -218,5 +230,187 @@ class PostServiceTests {
 
         postService.bookmarkPost(1L);
         verify(bookmarkRepository, never()).save(any());
+    }
+
+    // --- accepted answers ---
+
+    private User commenter(long id) {
+        return User.builder().id(id).username("c" + id).email("c" + id + "@t.com").reputation(20).build();
+    }
+
+    @Test
+    void acceptAnswer_rejectsCommentFromAnotherPost() {
+        SecurityTestSupport.setAuth("author@t.com");
+        Post p = Post.builder().id(1L).author(author()).category(cat()).build();
+        Post other = Post.builder().id(2L).author(author()).category(cat()).build();
+        Comment c = Comment.builder().id(5L).author(commenter(2L)).post(other).build();
+        when(postRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(commentRepository.findById(5L)).thenReturn(Optional.of(c));
+
+        assertThatThrownBy(() -> postService.acceptAnswer(1L, 5L))
+            .hasMessage("Comment does not belong to this post");
+        assertThat(p.getAcceptedAnswer()).isNull();
+        verify(userRepository, never()).adjustReputation(any(), anyInt());
+    }
+
+    @Test
+    void acceptAnswer_sameCommentTwiceIsNoop() {
+        SecurityTestSupport.setAuth("author@t.com");
+        Post p = Post.builder().id(1L).author(author()).category(cat()).status(PostStatus.SOLVED).build();
+        Comment c = Comment.builder().id(5L).author(commenter(2L)).post(p).build();
+        p.setAcceptedAnswer(c);
+        when(postRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(commentRepository.findById(5L)).thenReturn(Optional.of(c));
+
+        postService.acceptAnswer(1L, 5L);
+
+        verify(userRepository, never()).adjustReputation(any(), anyInt());
+        verify(categoryReputationRepository, never()).adjustReputation(any(), any(), anyInt());
+        verifyNoInteractions(notificationService);
+        verify(badgeService, never()).awardAnswerAcceptedBadge(any());
+    }
+
+    @Test
+    void acceptAnswer_switchingRevertsPreviousRewards() {
+        SecurityTestSupport.setAuth("author@t.com");
+        Post p = Post.builder().id(1L).author(author()).category(cat()).status(PostStatus.SOLVED).build();
+        Comment old = Comment.builder().id(5L).author(commenter(2L)).post(p).build();
+        Comment next = Comment.builder().id(6L).author(commenter(3L)).post(p).build();
+        p.setAcceptedAnswer(old);
+        when(postRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(commentRepository.findById(6L)).thenReturn(Optional.of(next));
+        when(categoryReputationRepository.adjustReputation(2L, 1L, -15)).thenReturn(1);
+        when(categoryReputationRepository.adjustReputation(3L, 1L, 15)).thenReturn(1);
+
+        postService.acceptAnswer(1L, 6L);
+
+        assertThat(p.getAcceptedAnswer()).isEqualTo(next);
+        verify(userRepository).adjustReputation(2L, -15);
+        verify(categoryReputationRepository).adjustReputation(2L, 1L, -15);
+        verify(userRepository).adjustReputation(3L, 15);
+        verify(categoryReputationRepository).adjustReputation(3L, 1L, 15);
+        // The poster's +2 is taken back for the old answer and paid for the new one.
+        verify(userRepository).adjustReputation(1L, -2);
+        verify(userRepository).adjustReputation(1L, 2);
+    }
+
+    @Test
+    void acceptAnswer_ownCommentGivesNoReputation() {
+        SecurityTestSupport.setAuth("author@t.com");
+        User a = author();
+        Post p = Post.builder().id(1L).author(a).category(cat()).status(PostStatus.OPEN).build();
+        Comment own = Comment.builder().id(5L).author(a).post(p).build();
+        when(postRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(commentRepository.findById(5L)).thenReturn(Optional.of(own));
+
+        postService.acceptAnswer(1L, 5L);
+
+        assertThat(p.getStatus()).isEqualTo(PostStatus.SOLVED);
+        assertThat(p.getAcceptedAnswer()).isEqualTo(own);
+        verify(userRepository, never()).adjustReputation(any(), anyInt());
+        verify(categoryReputationRepository, never()).adjustReputation(any(), any(), anyInt());
+        verifyNoInteractions(notificationService);
+    }
+
+    @Test
+    void unacceptAnswer_ownCommentRevertsNothing() {
+        SecurityTestSupport.setAuth("author@t.com");
+        User a = author();
+        Post p = Post.builder().id(1L).author(a).category(cat()).status(PostStatus.SOLVED).build();
+        p.setAcceptedAnswer(Comment.builder().id(5L).author(a).post(p).build());
+        when(postRepository.findById(1L)).thenReturn(Optional.of(p));
+
+        postService.unacceptAnswer(1L);
+
+        assertThat(p.getAcceptedAnswer()).isNull();
+        verify(userRepository, never()).adjustReputation(any(), anyInt());
+    }
+
+    @Test
+    void setStatus_openClearsAcceptedAnswerAndRevertsRewards() {
+        SecurityTestSupport.setAuth("author@t.com");
+        Post p = Post.builder().id(1L).author(author()).category(cat()).status(PostStatus.SOLVED).build();
+        p.setAcceptedAnswer(Comment.builder().id(5L).author(commenter(2L)).post(p).build());
+        when(postRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(postRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(categoryReputationRepository.adjustReputation(2L, 1L, -15)).thenReturn(1);
+
+        PostResponse res = postService.setStatus(1L, "open");
+
+        assertThat(p.getStatus()).isEqualTo(PostStatus.OPEN);
+        assertThat(p.getAcceptedAnswer()).isNull();
+        assertThat(res.getAcceptedAnswerId()).isNull();
+        verify(userRepository).adjustReputation(2L, -15);
+        verify(userRepository).adjustReputation(1L, -2);
+    }
+
+    // --- archived categories / feed ---
+
+    @Test
+    void createPost_rejectsArchivedCategory() {
+        SecurityTestSupport.setAuth("author@t.com");
+        when(userRepository.findByEmail(any())).thenReturn(Optional.of(author()));
+        Category archived = Category.builder().id(1L).name("Old").archived(true).build();
+        when(categoryRepository.findById(1L)).thenReturn(Optional.of(archived));
+        PostRequest req = new PostRequest();
+        req.setTitle("T"); req.setBody("B"); req.setCategoryId(1L);
+
+        assertThatThrownBy(() -> postService.createPost(req)).hasMessage("Category is archived");
+        verify(postRepository, never()).save(any());
+    }
+
+    @Test
+    void globalFeed_usesArchiveFilteredQuery() {
+        when(postRepository.findByCategoryArchivedFalse(any(Pageable.class))).thenReturn(Page.empty());
+
+        postService.getAllPostsByCategoryId(null, 0, 10, "newest");
+
+        verify(postRepository).findByCategoryArchivedFalse(any(Pageable.class));
+        verify(postRepository, never()).findAll(any(Pageable.class));
+    }
+
+    // --- deletes ---
+
+    @Test
+    void deletePost_clearsAcceptedAnswerAndDependents() {
+        SecurityTestSupport.setAuth("author@t.com");
+        Post p = Post.builder().id(1L).author(author()).category(cat()).build();
+        Comment c = Comment.builder().id(5L).author(commenter(2L)).post(p).build();
+        p.setAcceptedAnswer(c);
+        when(postRepository.findById(1L)).thenReturn(Optional.of(p));
+        when(commentRepository.findByPostId(1L)).thenReturn(List.of(c));
+
+        postService.deletePost(1L);
+
+        assertThat(p.getAcceptedAnswer()).isNull();
+        verify(postRepository).saveAndFlush(p);
+        verify(voteRepository).deleteByCommentIdIn(List.of(5L));
+        verify(voteRepository).deleteByPostId(1L);
+        verify(bookmarkRepository).deleteByPostId(1L);
+        verify(postRepository).delete(p);
+    }
+
+    // --- bookmarks ---
+
+    @Test
+    void getUserBookmarks_ownerCanList() {
+        SecurityTestSupport.setAuth("author@t.com");
+        User u = author();
+        when(userRepository.findByEmail("author@t.com")).thenReturn(Optional.of(u));
+        when(userRepository.findByUsername("author")).thenReturn(Optional.of(u));
+        when(bookmarkRepository.findByUserId(1L)).thenReturn(List.of());
+
+        assertThat(postService.getUserBookmarks("author")).isEmpty();
+    }
+
+    @Test
+    void getUserBookmarks_otherUserIsDenied() {
+        SecurityTestSupport.setAuth("other@t.com");
+        User other = User.builder().id(9L).username("other").email("other@t.com").build();
+        when(userRepository.findByEmail("other@t.com")).thenReturn(Optional.of(other));
+
+        assertThatThrownBy(() -> postService.getUserBookmarks("author"))
+            .isInstanceOf(AccessDeniedException.class);
+        verify(bookmarkRepository, never()).findByUserId(any());
     }
 }
