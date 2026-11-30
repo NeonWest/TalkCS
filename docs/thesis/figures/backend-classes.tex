@@ -1,0 +1,63 @@
+% Classes of the backend, grouped by package (layer). Class names only;
+% arrows are dependencies between packages.
+\begin{tikzpicture}[
+    pkg/.style={rectangle split, rectangle split parts=2, draw=black!60, thick,
+      rectangle split part fill={tcorangelight, white}, text width=#1,
+      font={\scriptsize\hyphenpenalty=10000\exhyphenpenalty=10000}, align=left,
+      inner sep=3pt, anchor=north west},
+    pkg/.default=9.3cm,
+    side/.style={pkg=4.85cm, rectangle split part fill={tclight, white}},
+    dep/.style={-{Stealth[length=2mm, open]}, dashed, black!65, rounded corners=3pt},
+  ]
+  \newcommand{\phead}[2]{\textbf{#1}\hfill\textcolor{tcgray}{#2}}
+
+  % ---------------- layers (left column) ----------------
+  \node[pkg] (ctrl) at (0,0) {\phead{controller}{14 classes, \textit{\ldots Controller}}
+    \nodepart{two}Admin, Auth, Badge, Calendar, Category, Chat, Comment, Notification, Post,
+    Resource, Search, Tag, User, Vote};
+  \node[pkg, below=0.75cm of ctrl.south west, anchor=north west] (svc)
+    {\phead{service}{20 classes, \textit{\ldots Service}}
+    \nodepart{two}Admin, Auth, Badge, Calendar, Category, Chat, Comment, EmailDigest, Email,
+    Mention, Notification, PasswordReset, Post, Resource, Search, Similarity, Tag,
+    TagSuggestion, User, Vote};
+  \node[pkg, below=0.75cm of svc.south west, anchor=north west] (repo)
+    {\phead{repository}{19 interfaces, \textit{\ldots Repository}}
+    \nodepart{two}Badge, Bookmark, CalendarEvent, CalendarEventProposal, Category,
+    CategoryReputation, ChatConversation, ChatMessage, Comment, Follow, Notification,
+    PasswordResetToken, Post, Resource, SiteConfig, Tag, User, UserBadge, Vote};
+  \node[pkg, below=0.75cm of repo.south west, anchor=north west] (model)
+    {\phead{model}{19 entities and 2 enums}
+    \nodepart{two}Badge, Bookmark, CalendarEvent, CalendarEventProposal, Category,
+    CategoryReputation, ChatConversation, ChatMessage, Comment, Follow, Notification,
+    PasswordResetToken, Post, Resource, SiteConfig, Tag, User, UserBadge, Vote;
+    \textit{enums:} EventType, PostStatus};
+
+  % ---------------- cross-cutting packages (right column) ----------------
+  \node[side, rectangle split part fill={tcpurple, white}] (dto) at (10.35,0)
+    {\textbf{dto}\hfill\textcolor{tcgray}{26 classes}
+    \nodepart{two}\textit{\ldots Request:} CalendarEvent, Category, ChatSend, Comment,
+    Login, Post, Register, ResetPassword, UpdateProfile, Vote\\[2pt]
+    \textit{\ldots Response:} AdminStats, Auth, Badge, CalendarEvent,
+    CalendarEventProposal, Category, ChatConversation, ChatMessage, Comment,
+    Notification, Post, Resource, Search, SimilarPost, User, UserAdmin};
+  \path let \p1=(dto.south), \p2=(repo.north) in
+    node[side] (sec) at (10.35,{min(\y1-0.6cm,\y2)})
+    {\textbf{security}
+    \nodepart{two}JwtAuthFilter, JwtUtils, UserLoader, WebSocketAuthInterceptor};
+  \path let \p1=(sec.south), \p2=(model.north) in
+    node[side] (cfg) at (10.35,{min(\y1-0.6cm,\y2)})
+    {\textbf{config}
+    \nodepart{two}BadgeInitializer, GlobalExceptionHandler, SecurityConfig,
+    WebSocketConfig};
+
+  % ---------------- dependencies (model is used by every package; not drawn) ----
+  \draw[dep] (ctrl.south) -- (svc.north);
+  \draw[dep] (svc.south) -- (repo.north);
+  \draw[dep] (repo.south) -- (model.north);
+  \draw[dep] ([yshift=-0.3cm]ctrl.north east) -- ([yshift=-0.3cm]ctrl.north east -| dto.west);
+  \draw[dep] ([yshift=-0.3cm]svc.north east) -- ([yshift=-0.3cm]svc.north east -| dto.west);
+  \draw[dep] (svc.south east) -- (sec.north west);
+  \draw[dep] (sec.west) -- (sec.west -| repo.east);
+  \draw[dep] (cfg.north) -- (sec.south);
+  \draw[dep] (cfg.north west) -- (repo.south east);
+\end{tikzpicture}

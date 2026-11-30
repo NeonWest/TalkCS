@@ -1,0 +1,98 @@
+% UML class diagram of the voting feature through all backend layers.
+% Only the members involved in voting are shown; "..." marks omitted members.
+% Dependencies injected through the constructor are drawn as dashed arrows.
+% Methods marked with ^ are inherited from JpaRepository<T, Long>.
+\begin{tikzpicture}[
+    cls/.style={rectangle split, rectangle split parts=2, draw=black!65, thick,
+      rectangle split part fill={#1, white}, rectangle split part align={center, left},
+      text width=8.8cm, font={\scriptsize\hyphenpenalty=10000\exhyphenpenalty=10000},
+      inner sep=2.5pt, anchor=north west},
+    cls/.default=tcorangelight,
+    ent/.style={cls=tcgreen, text width=4.4cm},
+    dep/.style={-{Stealth[length=2mm, open]}, dashed, black!65},
+    line/.style={dashed, black!65},
+  ]
+  % centred header: stereotype, name and an optional third line (tabular keeps TikZ's \\ out)
+  \newcommand{\cname}[3][]{\makebox[\linewidth]{\begin{tabular}{@{}c@{}}\textcolor{tcgray}{\guillemotleft#2\guillemotright}\\\textbf{#3}%
+    \ifx\relax#1\relax\else\\\textcolor{tcgray}{#1}\fi\end{tabular}}}
+  \def\gap{0.3cm}
+  \def\lx{0.55}   % x of the left column (controller, services, repositories)
+  \def\rx{10.55}   % x of the right column (DTO, BadgeService, entities)
+  \coordinate (bus) at (0.1,0);
+
+  % ---------------- controller and DTO ----------------
+  \node[cls] (ctl) at (\lx,0) {\cname[/api/votes]{RestController}{VoteController}
+    \nodepart{two}+ voteOnPost(Long, VoteRequest): ResponseEntity<Void>\\
+      + voteOnComment(Long, VoteRequest): ResponseEntity<Void>\\
+      + voteOnResource(Long, VoteRequest): ResponseEntity<Void>};
+  \node[cls=tcpurple, text width=4.4cm] (req) at (\rx,0) {\cname{DTO}{VoteRequest}
+    \nodepart{two}- value: int};
+
+  % ---------------- services ----------------
+  \node[cls, below=0.6cm of ctl.south west, anchor=north west] (svc) {\cname{Service}{VoteService}
+    \nodepart{two}+ voteOnPost(Long, int): void\\
+      + voteOnComment(Long, int): void\\
+      + voteOnResource(Long, int): void\\
+      - adjustCategoryRep(User, Category, int): void};
+  \node[cls, text width=4.4cm] (badge) at (svc.north -| req.west) {\cname{Service}{BadgeService}
+    \nodepart{two}+ checkExpertiseBadges(User, Category): void\\ \ldots};
+
+  % ---------------- repositories (left) and their entities (right) ----------------
+  \node[cls, below=0.75cm of svc.south west, anchor=north west] (rCR)
+    {\cname{interface}{CategoryReputationRepository}
+    \nodepart{two}+ findByUserIdAndCategoryId(Long, Long): Optional<CategoryReputation>\\
+      + save(CategoryReputation)$^\wedge$};
+  \node[ent] (eCR) at (rCR.north -| req.west) {\cname{Entity}{CategoryReputation}
+    \nodepart{two}- id: Long\\ - user: User\\ - category: Category\\ - reputation: int};
+
+  \path let \p1=(rCR.south), \p2=(eCR.south) in
+    node[cls] (rV) at (\lx,{min(\y1,\y2)-\gap}) {\cname{interface}{VoteRepository}
+    \nodepart{two}+ findByVoterIdAndPostId(Long, Long): Optional<Vote>\\
+      + findByVoterIdAndCommentId(Long, Long): Optional<Vote>\\
+      + findByVoterIdAndResourceId(Long, Long): Optional<Vote>\\
+      + countByPostIdAndValue(Long, int): int\\
+      + countByCommentIdAndValue(Long, int): int\\
+      + countByResourceIdAndValue(Long, int): int\\
+      + save(Vote)$^\wedge$, delete(Vote)$^\wedge$};
+  \node[ent] (eV) at (rV.north -| req.west) {\cname{Entity}{Vote}
+    \nodepart{two}- id: Long\\ - value: int\\ - createdAt: LocalDateTime\\ - voter: User\\
+      - post: Post [0..1]\\ - comment: Comment [0..1]\\ - resource: Resource [0..1]};
+
+  \path let \p1=(rV.south), \p2=(eV.south) in
+    node[cls] (rU) at (\lx,{min(\y1,\y2)-\gap}) {\cname{interface}{UserRepository}
+    \nodepart{two}+ findByEmail(String): Optional<User>\\ + save(User)$^\wedge$\\ \ldots};
+  \node[ent] (eU) at (rU.north -| req.west) {\cname{Entity}{User}
+    \nodepart{two}- id: Long\\ - email: String\\ - reputation: int\\ \ldots};
+
+  \path let \p1=(rU.south), \p2=(eU.south) in
+    node[cls] (rP) at (\lx,{min(\y1,\y2)-\gap}) {\cname{interface}{PostRepository}
+    \nodepart{two}+ findById(Long)$^\wedge$: Optional<Post>\\ \ldots};
+  \node[ent] (eP) at (rP.north -| req.west) {\cname{Entity}{Post}
+    \nodepart{two}- author: User\\ - category: Category\\ \ldots};
+
+  \path let \p1=(rP.south), \p2=(eP.south) in
+    node[cls] (rC) at (\lx,{min(\y1,\y2)-\gap}) {\cname{interface}{CommentRepository}
+    \nodepart{two}+ findById(Long)$^\wedge$: Optional<Comment>\\ \ldots};
+  \node[ent] (eC) at (rC.north -| req.west) {\cname{Entity}{Comment}
+    \nodepart{two}- author: User\\ - post: Post\\ \ldots};
+
+  \path let \p1=(rC.south), \p2=(eC.south) in
+    node[cls] (rR) at (\lx,{min(\y1,\y2)-\gap}) {\cname{interface}{ResourceRepository}
+    \nodepart{two}+ findById(Long)$^\wedge$: Optional<Resource>\\ \ldots};
+  \node[ent] (eR) at (rR.north -| req.west) {\cname{Entity}{Resource}
+    \nodepart{two}- uploader: User\\ - category: Category\\ \ldots};
+
+  % ---------------- dependencies ----------------
+  \draw[dep] (ctl.south) -- (svc.north);
+  \draw[dep] (ctl.east |- req.west) -- (req.west);
+  \draw[dep] (svc.east |- badge.west) -- (badge.west);
+  % BadgeService -> CategoryReputationRepository, through the gap between the columns
+  \draw[dep] ([yshift=0.25cm]badge.south west) -- ++(-0.5,0) |- ([yshift=-0.25cm]rCR.north east);
+  % repositories manage their entities (JpaRepository<T, Long>)
+  \foreach \r/\e in {rCR/eCR, rV/eV, rU/eU, rP/eP, rC/eC, rR/eR}
+    \draw[dep] ([yshift=-0.55cm]\r.north east) -- ([yshift=-0.55cm]\r.north east -| \e.west);
+  % VoteService uses all six repositories (bus on the left edge)
+  \draw[line] (svc.west) -- (svc.west -| bus) -- ([yshift=-0.25cm]rR.north west -| bus);
+  \foreach \r in {rCR, rV, rU, rP, rC, rR}
+    \draw[dep] ([yshift=-0.25cm]\r.north west -| bus) -- ([yshift=-0.25cm]\r.north west);
+\end{tikzpicture}

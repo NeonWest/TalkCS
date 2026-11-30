@@ -1,0 +1,68 @@
+% Layers of the frontend and the path of a user event to the backend.
+\begin{tikzpicture}[
+    box/.style={comp, fill=tcblue, text width=#1, minimum width=0pt, align=center,
+      font={\scriptsize\hyphenpenalty=10000\exhyphenpenalty=10000}, inner sep=4pt},
+    box/.default=3.2cm,
+    band/.style={layerbox, fill=tcblue!30, inner sep=6pt},
+    bandlabel/.style={font=\scriptsize\bfseries, anchor=north west, inner sep=2pt},
+    server/.style={comp, fill=tcorangelight, text width=2.6cm, minimum width=0pt,
+      align=center, font=\scriptsize},
+    call/.style={-{Stealth[length=2mm]}, thick, black!70, rounded corners=3pt},
+    lbl/.style={font=\tiny, fill=white, inner sep=1pt},
+  ]
+  % ---------------- UI layer ----------------
+  \node[box=4.4cm] (pages) at (2.75,0) {\textbf{Pages} (\code{pages/})\\
+    one component per route; handle user events, keep page state};
+  \node[box=4.4cm, right=0.5cm of pages] (comps) {\textbf{Shared components} (\code{components/})\\
+    Navbar, composer, notification bell, \code{ui/} primitives};
+  \begin{scope}[on background layer]
+    \node[band, fit=(pages)(comps), inner ysep=10pt] (L1) {};
+  \end{scope}
+  \node[bandlabel] at (L1.north west) {1\ \ User interface};
+
+  % ---------------- state layer ----------------
+  \node[box=2.75cm, below=1.65cm of pages.south west, anchor=north west] (ctx)
+    {\textbf{Contexts}\\ Auth, Theme, UI};
+  \node[box=2.75cm, right=0.35cm of ctx] (rq) {\textbf{TanStack Query}\\ cache of shared data};
+  \node[box=2.75cm, right=0.35cm of rq] (ws) {\textbf{STOMP clients}\\ \code{usePostUpdates}, \code{useCommentUpdates}, chat};
+  \begin{scope}[on background layer]
+    \node[band, fit=(ctx)(rq)(ws), inner ysep=10pt] (L2) {};
+  \end{scope}
+  \node[bandlabel] at (L2.north west) {2\ \ State};
+
+  % ---------------- API modules ----------------
+  \node[box=9.3cm, below=1.55cm of ctx.south west, anchor=north west] (mods)
+    {\textbf{API modules} (\code{api/*.ts}): one typed module per backend resource,
+    e.g.\ \code{voteOnPost(postId, value)} in \code{votes.ts}};
+  \begin{scope}[on background layer]
+    \node[band, fit=(mods), inner ysep=10pt] (L3) {};
+  \end{scope}
+  \node[bandlabel] at (L3.north west) {3\ \ API access};
+
+  % ---------------- HTTP client ----------------
+  \node[box=9.3cm, below=1.3cm of mods.south west, anchor=north west] (ax)
+    {\textbf{Shared Axios instance} (\code{api.ts}): relative URLs; the request
+    interceptor attaches the JWT, the response interceptor handles 401};
+  \begin{scope}[on background layer]
+    \node[band, fit=(ax), inner ysep=10pt] (L4) {};
+  \end{scope}
+  \node[bandlabel] at (L4.north west) {4\ \ HTTP client};
+
+  % ---------------- backend ----------------
+  \node[server, anchor=west] (rest) at ([xshift=1.0cm]L4.east) {\textbf{Backend}\\ REST API \code{/api/\ldots}};
+  \node[server] (stomp) at (rest |- ws) {\textbf{Backend}\\ STOMP broker \code{/ws}};
+
+  % ---------------- calls ----------------
+  \path (ctx.east) -- (rq.west) coordinate[midway] (gap);
+  \path (rq.north west) ++(0.55,0) coordinate (rqin);
+  \path (ctx.north east) ++(-0.45,0) coordinate (ctxin);
+  \draw[call] (ctxin |- pages.south) -- node[lbl, pos=0.5] {reads} (ctxin);
+  \draw[call] (rqin |- pages.south) -- node[lbl, pos=0.5] {useQuery} (rqin);
+  \draw[call] (gap |- pages.south) -- (gap |- mods.north);
+  \node[lbl, rotate=90, anchor=south] at (gap |- L2.east) {direct calls};
+  \draw[call] (rq.south) -- (rq.south |- mods.north);
+  \draw[call] (mods.south) -- (ax.north);
+  \draw[call] (ax.east) -- node[lbl, above] {HTTP} (ax.east -| rest.west);
+  \draw[call, {Stealth[length=2mm]}-{Stealth[length=2mm]}] (ws.east) -- node[lbl, above] {WebSocket} (stomp.west);
+  \draw[call] (ws.north) -- node[lbl, pos=0.5] {refresh} (ws.north |- comps.south);
+\end{tikzpicture}
