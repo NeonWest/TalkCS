@@ -397,10 +397,6 @@ export default function ChatPage() {
                                         >
                                             {activeConv?.otherUsername}
                                         </button>
-                                        <div className="flex items-center gap-1.5 mt-0.5">
-                                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                                            <span className="text-[10px] text-primary font-bold tracking-widest uppercase">Online Now</span>
-                                        </div>
                                     </div>
                                 </div>
                                 <div className="flex gap-2">
