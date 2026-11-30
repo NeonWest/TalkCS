@@ -138,6 +138,19 @@ class CalendarServiceTests {
     }
 
     @Test
+    void rejectProposal_refusesNoteLongerThanColumn() {
+        CalendarEventProposal p = CalendarEventProposal.builder()
+            .id(5L).status(ProposalStatus.PENDING).submittedBy(User.builder().id(1L).build())
+            .eventType(EventType.EXAM).startDate(LocalDate.now()).endDate(LocalDate.now()).build();
+        when(proposalRepository.findById(5L)).thenReturn(Optional.of(p));
+
+        assertThatThrownBy(() -> calendarService.rejectProposal(5L, "x".repeat(256)))
+            .hasMessage("The note can be at most 255 characters");
+        assertThat(p.getStatus()).isEqualTo(ProposalStatus.PENDING);
+        verify(proposalRepository, never()).save(any());
+    }
+
+    @Test
     void updateEvent_blocksNonOwnerNonAdmin() {
         User owner = User.builder().id(1L).build();
         User other = User.builder().id(2L).email("x@t.com").role("STUDENT").build();

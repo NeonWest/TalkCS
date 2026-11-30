@@ -1,5 +1,6 @@
 package com.talkcs.backend.controller;
 
+import jakarta.validation.Valid;
 import com.talkcs.backend.dto.CalendarEventProposalResponse;
 import com.talkcs.backend.dto.CalendarEventRequest;
 import com.talkcs.backend.dto.CalendarEventResponse;
@@ -42,12 +43,12 @@ public class CalendarController {
     }
 
     @PostMapping
-    public ResponseEntity<CalendarEventResponse> createEvent(@RequestBody CalendarEventRequest request) {
+    public ResponseEntity<CalendarEventResponse> createEvent(@Valid @RequestBody CalendarEventRequest request) {
         return ResponseEntity.ok(calendarService.createEvent(request, currentEmail()));
     }
 
     @PostMapping("/proposals")
-    public ResponseEntity<CalendarEventProposalResponse> submitProposal(@RequestBody CalendarEventRequest request) {
+    public ResponseEntity<CalendarEventProposalResponse> submitProposal(@Valid @RequestBody CalendarEventRequest request) {
         return ResponseEntity.ok(calendarService.submitProposal(request, currentEmail()));
     }
 
@@ -80,7 +81,7 @@ public class CalendarController {
     @PutMapping("/{id}")
     public ResponseEntity<CalendarEventResponse> updateEvent(
             @PathVariable Long id,
-            @RequestBody CalendarEventRequest request) {
+            @Valid @RequestBody CalendarEventRequest request) {
         return ResponseEntity.ok(calendarService.updateEvent(id, request, currentEmail()));
     }
 

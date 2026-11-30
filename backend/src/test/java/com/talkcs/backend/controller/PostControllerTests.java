@@ -26,9 +26,11 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.never;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(PostController.class)
@@ -77,6 +79,32 @@ class PostControllerTests {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(req)))
             .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createPost_returns400WithMessageWhenTitleTooLong() throws Exception {
+        PostRequest req = new PostRequest();
+        req.setTitle("x".repeat(256)); req.setBody("b"); req.setCategoryId(1L);
+
+        mockMvc.perform(post("/api/posts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(org.hamcrest.Matchers.startsWith("title: ")));
+        verifyNoInteractions(postservice);
+    }
+
+    @Test
+    void createPost_returns400WhenATagIsTooLong() throws Exception {
+        PostRequest req = new PostRequest();
+        req.setTitle("t"); req.setBody("b"); req.setCategoryId(1L);
+        req.setTags(java.util.List.of("ok", "x".repeat(256)));
+
+        mockMvc.perform(post("/api/posts")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(req)))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(postservice);
     }
 
     @Test

@@ -28,6 +28,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -129,6 +130,15 @@ class CalendarControllerTests {
                 .content("{\"title\":\"t\",\"eventType\":\"EXAM\",\"categoryId\":9}"))
             .andExpect(status().isBadRequest())
             .andExpect(content().string("Category is archived"));
+    }
+
+    @Test
+    void createEvent_titleTooLong_returns400WithoutCallingService() throws Exception {
+        mockMvc.perform(post("/api/calendar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"" + "x".repeat(256) + "\",\"eventType\":\"EXAM\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string(org.hamcrest.Matchers.startsWith("title: ")));
+        verifyNoInteractions(calendarService);
     }
 
     @Test

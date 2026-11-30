@@ -72,6 +72,15 @@ class ResourceServiceTests {
     }
 
     @Test
+    void uploadResource_refusesTooLongTitleBeforeStoringTheFile() {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "a.pdf", "application/pdf", new byte[]{1});
+
+        assertThatThrownBy(() -> resourceService.uploadResource(file, "x".repeat(256), "d", 1L))
+            .hasMessage("The title can be at most 255 characters");
+        verifyNoInteractions(storedFileRepository, resourceRepository);
+    }
+
+    @Test
     void getDownload_returnsStoredContentsNameAndType() {
         Resource r = Resource.builder().id(3L).fileId(30L)
             .fileName("notes.pdf").fileType("application/pdf").build();

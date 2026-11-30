@@ -29,6 +29,9 @@ import java.util.List;
 @Service
 @RequiredArgsConstructor
 public class ResourceService {
+
+    /** Length of the resource's text columns. */
+    static final int MAX_TEXT_LENGTH = 255;
     private final ResourceRepository resourceRepository;
     private final UserRepository userRepository;
     private final CategoryRepository categoryRepository;
@@ -88,13 +91,18 @@ public class ResourceService {
             .toList();
     }
 
+    // Transactional: if saving the resource fails, the stored file is rolled back with it
+    @Transactional
     public ResourceResponse uploadResource(MultipartFile file, String title, String description, Long categoryId) throws IOException {
+        requireMaxLength(title, "The title");
+        requireMaxLength(description, "The description");
         String email = SecurityContextHolder.getContext().getAuthentication().getName();
         User uploader = userRepository.findByEmail(email).orElseThrow(() -> new RuntimeException("User not found"));
         Category category = categoryRepository.findById(categoryId).orElseThrow(() -> new RuntimeException("Category not found"));
         if (category.isArchived()) {
             throw new RuntimeException("Category is archived");
         }
+        requireMaxLength(file.getOriginalFilename(), "The file name");
 
         // The contents go into the database, so uploads survive restarts on temporary disks
         StoredFile stored = storedFileRepository.save(StoredFile.of(file.getBytes(), file.getContentType()));
@@ -160,5 +168,11 @@ public class ResourceService {
         }
 
         resourceRepository.delete(resource);
+    }
+
+    private static void requireMaxLength(String value, String what) {
+        if (value != null && value.length() > MAX_TEXT_LENGTH) {
+            throw new RuntimeException(what + " can be at most " + MAX_TEXT_LENGTH + " characters");
+        }
     }
 }

@@ -18,6 +18,9 @@ import java.util.stream.Stream;
 @Service
 @RequiredArgsConstructor
 public class CalendarService {
+
+    /** Length of the event and proposal text columns. */
+    static final int MAX_TEXT_LENGTH = 255;
     private final CalendarEventRepository calendarEventRepository;
     private final CalendarEventProposalRepository proposalRepository;
     private final CategoryRepository categoryRepository;
@@ -162,6 +165,9 @@ public class CalendarService {
         CalendarEventProposal proposal = proposalRepository.findById(proposalId)
             .orElseThrow(() -> new RuntimeException("Proposal not found"));
         requirePending(proposal);
+        if (adminNote != null && adminNote.length() > MAX_TEXT_LENGTH) {
+            throw new RuntimeException("The note can be at most " + MAX_TEXT_LENGTH + " characters");
+        }
 
         proposal.setStatus(ProposalStatus.REJECTED);
         proposal.setAdminNote(adminNote);
