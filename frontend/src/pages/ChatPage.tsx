@@ -34,7 +34,10 @@ export default function ChatPage() {
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLDivElement>(null);
 
+    const conversationsRef = useRef<ChatConversation[]>([]);
+
     useEffect(() => { activeConvIdRef.current = activeConvId; }, [activeConvId]);
+    useEffect(() => { conversationsRef.current = conversations; }, [conversations]);
 
     // Close suggestions on click outside
     useEffect(() => {
@@ -76,6 +79,8 @@ export default function ChatPage() {
             .finally(() => setLoading(false));
     }, []);
 
+    const myUsername = user?.username;
+
     useEffect(() => {
         if (!token || !user?.id) return;
 
@@ -97,7 +102,24 @@ export default function ChatPage() {
                     const currentActiveId = Number(activeConvIdRef.current);
                     const msgConvId = Number(msg.conversationId);
                     
+                    // A message for a conversation we don't know yet (someone started a
+                    // new chat with us): reload the list so it appears in the sidebar.
+                    if (!conversationsRef.current.some(c => c.id === msgConvId)) {
+                        // Merge rather than replace, so conversations opened locally
+                        // (possibly still empty) are kept.
+                        getConversations().then(fresh => setConversations(prev => [
+                            ...fresh,
+                            ...prev.filter(c => !fresh.some(f => f.id === c.id)),
+                        ])).catch(console.error);
+                        return;
+                    }
+
                     if (msgConvId === currentActiveId) {
+                        // The other user's message is being read live: re-fetch the
+                        // conversation so the server marks it read.
+                        if (msg.senderUsername !== myUsername) {
+                            getMessages(msgConvId).catch(console.error);
+                        }
                         setMessages(prev => {
                             const optimisticIdx = prev.findIndex(m => 
                                 m.senderUsername === msg.senderUsername && 
@@ -136,17 +158,23 @@ export default function ChatPage() {
         stompRef.current = client;
         client.activate();
         return () => { client.deactivate(); };
-    }, [token, user?.id]);
+    }, [token, user?.id, myUsername]);
 
     useEffect(() => {
         if (!activeConvId) return;
+        let cancelled = false;
+        // Clear the previous conversation's messages right away, and ignore the
+        // response if the user has switched conversations in the meantime.
+        setMessages([]);
         getMessages(activeConvId).then(msgs => {
+            if (cancelled) return;
             setMessages(msgs);
             setConversations(prev => prev.map(c =>
                 c.id === activeConvId ? { ...c, unreadCount: 0 } : c
             ));
-        });
+        }).catch(console.error);
         setShowMobileList(false);
+        return () => { cancelled = true; };
     }, [activeConvId]);
 
     useEffect(() => {

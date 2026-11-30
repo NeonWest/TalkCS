@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import type { AuthResponse } from '../api/auth';
 import { AuthContext } from './AuthContextDefinition';
@@ -23,19 +24,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return stored ? JSON.parse(stored) : null;
     });
 
-    const logout = () => {
+    const queryClient = useQueryClient();
+
+    // Cached queries (notifications, votes, bookmarks...) belong to the previous
+    // user, so drop them whenever the signed-in user changes.
+    const logout = useCallback(() => {
+        queryClient.clear();
         setUser(null);
         setToken(null);
         localStorage.removeItem('token');
         localStorage.removeItem('user');
-    };
+    }, [queryClient]);
 
-    const login = (data: AuthResponse) => {
+    const login = useCallback((data: AuthResponse) => {
+        queryClient.clear();
         setUser(data);
         setToken(data.token);
         localStorage.setItem('token', data.token);
         localStorage.setItem('user', JSON.stringify(data));
-    };
+    }, [queryClient]);
 
     // Verify token on mount to ensure session is still valid
     useEffect(() => {
@@ -47,7 +54,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     }
                 });
         }
-    }, [token]); // token as dependency
+    }, [token, logout]);
 
     return (
         <AuthContext.Provider value={{ user, token, login, logout, isAuthenticated: !!token }}>

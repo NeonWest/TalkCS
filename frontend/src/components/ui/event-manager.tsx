@@ -18,6 +18,7 @@ import {
 import { Badge } from "./badge"
 import { ChevronLeft, ChevronRight, Plus, Calendar, Clock, Grid3x3, List, Search, Filter, X, ChevronDown } from "lucide-react"
 import { cn } from "../../lib/utils"
+import { shiftMonth } from "../../lib/dates"
 import { format } from "date-fns"
 import {
   DropdownMenu,
@@ -66,7 +67,7 @@ const defaultColors = [
 ]
 
 export function EventManager({
-  events: initialEvents = [],
+  events = [],
   onEventCreate,
   onEventUpdate,
   onEventDelete,
@@ -77,7 +78,6 @@ export function EventManager({
   availableTags = ["Important", "Urgent", "Work", "Personal", "Team", "Client"],
   isAdmin = false,
 }: EventManagerProps) {
-  const [events, setEvents] = useState<Event[]>(initialEvents)
   const [currentDate, setCurrentDate] = useState(new Date())
   const [view, setView] = useState<"month" | "week" | "day" | "list">(defaultView)
   const [selectedEvent, setSelectedEvent] = useState<Event | null>(null)
@@ -99,7 +99,9 @@ export function EventManager({
   const [selectedCategories, setSelectedCategories] = useState<string[]>([])
 
   const filteredEvents = useMemo(() => {
-    return (initialEvents.length > 0 ? initialEvents : events).filter((event) => {
+    // Always render the parent's events: the parent owns the list, so proposals
+    // and failed creates never show up as phantom local events.
+    return events.filter((event) => {
       // Search filter
       if (searchQuery) {
         const query = searchQuery.toLowerCase()
@@ -130,7 +132,7 @@ export function EventManager({
 
       return true
     })
-  }, [events, initialEvents, searchQuery, selectedColors, selectedTags, selectedCategories])
+  }, [events, searchQuery, selectedColors, selectedTags, selectedCategories])
 
   const hasActiveFilters = selectedColors.length > 0 || selectedTags.length > 0 || selectedCategories.length > 0
 
@@ -157,7 +159,6 @@ export function EventManager({
       publicEvent: newEvent.publicEvent,
     }
 
-    setEvents((prev) => [...prev, event])
     onEventCreate?.(event)
     setIsDialogOpen(false)
     setIsCreating(false)
@@ -174,7 +175,6 @@ export function EventManager({
   const handleUpdateEvent = useCallback(() => {
     if (!selectedEvent) return
 
-    setEvents((prev) => prev.map((e) => (e.id === selectedEvent.id ? selectedEvent : e)))
     onEventUpdate?.(selectedEvent.id, selectedEvent)
     setIsDialogOpen(false)
     setSelectedEvent(null)
@@ -182,7 +182,6 @@ export function EventManager({
 
   const handleDeleteEvent = useCallback(
     (id: string) => {
-      setEvents((prev) => prev.filter((e) => e.id !== id))
       onEventDelete?.(id)
       setIsDialogOpen(false)
       setSelectedEvent(null)
@@ -215,7 +214,6 @@ export function EventManager({
         endTime: newEndTime,
       }
 
-      setEvents((prev) => prev.map((e) => (e.id === draggedEvent.id ? updatedEvent : e)))
       onEventUpdate?.(draggedEvent.id, updatedEvent)
       setDraggedEvent(null)
     },
@@ -225,10 +223,12 @@ export function EventManager({
   const navigateDate = useCallback(
     (direction: "prev" | "next") => {
       setCurrentDate((prev) => {
-        const newDate = new Date(prev)
         if (view === "month") {
-          newDate.setMonth(prev.getMonth() + (direction === "next" ? 1 : -1))
-        } else if (view === "week") {
+          // Pin to the 1st first so Jan 31 -> Feb doesn't overflow into March.
+          return shiftMonth(prev, direction === "next" ? 1 : -1)
+        }
+        const newDate = new Date(prev)
+        if (view === "week") {
           newDate.setDate(prev.getDate() + (direction === "next" ? 7 : -7))
         } else if (view === "day") {
           newDate.setDate(prev.getDate() + (direction === "next" ? 1 : -1))
