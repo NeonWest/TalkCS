@@ -21,14 +21,6 @@ export interface UserAdmin {
     commentCount: number;
 }
 
-export interface SiteConfig {
-    id: number;
-    siteName: string;
-    siteTagline: string;
-    primaryColor: string;
-    logoUrl: string | null;
-}
-
 export const getAdminStats = async (): Promise<AdminStats> =>
     (await api.get<AdminStats>('/api/admin/stats')).data;
 
@@ -40,9 +32,3 @@ export const setUserRole = async (id: number, role: string): Promise<UserAdmin> 
 
 export const deleteAdminUser = async (id: number): Promise<void> =>
     api.delete(`/api/admin/users/${id}`);
-
-export const getSiteConfig = async (): Promise<SiteConfig> =>
-    (await api.get<SiteConfig>('/api/admin/config')).data;
-
-export const updateSiteConfig = async (config: Partial<SiteConfig>): Promise<SiteConfig> =>
-    (await api.put<SiteConfig>('/api/admin/config', config)).data;

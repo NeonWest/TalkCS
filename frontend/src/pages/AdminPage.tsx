@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getAdminStats, getAdminUsers, setUserRole, deleteAdminUser, getSiteConfig, updateSiteConfig } from '../api/admin';
+import { getAdminStats, getAdminUsers, setUserRole, deleteAdminUser } from '../api/admin';
 import { getAllCategoriesAdmin, updateCategory, deleteCategory, restoreCategory } from '../api/categories';
-import type { AdminStats, UserAdmin, SiteConfig } from '../api/admin';
+import type { AdminStats, UserAdmin } from '../api/admin';
 import type { Category } from '../api/categories';
 import { Button } from '../components/ui/button';
 import { Pencil, Trash2 } from 'lucide-react';
 
-type Tab = 'stats' | 'users' | 'categories' | 'branding';
+type Tab = 'stats' | 'users' | 'categories';
 
 export default function AdminPage() {
     const [tab, setTab] = useState<Tab>('stats');
@@ -25,13 +25,6 @@ export default function AdminPage() {
     const [editCat, setEditCat] = useState<Category | null>(null);
     const [editName, setEditName] = useState('');
     const [editDesc, setEditDesc] = useState('');
-
-    // Branding
-    const [config, setConfig] = useState<SiteConfig | null>(null);
-    const [brandName, setBrandName] = useState('');
-    const [brandTagline, setBrandTagline] = useState('');
-    const [brandColor, setBrandColor] = useState('');
-    const [brandSaving, setBrandSaving] = useState(false);
 
     useEffect(() => {
         if (tab === 'stats' && !stats) {
@@ -55,17 +48,6 @@ export default function AdminPage() {
             getAllCategoriesAdmin().then(setCategories).catch(console.error);
         }
     }, [tab]);
-
-    useEffect(() => {
-        if (tab === 'branding' && !config) {
-            getSiteConfig().then(c => {
-                setConfig(c);
-                setBrandName(c.siteName);
-                setBrandTagline(c.siteTagline);
-                setBrandColor(c.primaryColor);
-            }).catch(console.error);
-        }
-    }, [tab, config]);
 
     const handleSetRole = async (id: number, role: string) => {
         const updated = await setUserRole(id, role);
@@ -101,21 +83,10 @@ export default function AdminPage() {
         setCategories(prev => prev.map(c => c.id === id ? { ...c, archived: false } : c));
     };
 
-    const handleSaveBranding = async () => {
-        setBrandSaving(true);
-        try {
-            const updated = await updateSiteConfig({ siteName: brandName, siteTagline: brandTagline, primaryColor: brandColor });
-            setConfig(updated);
-        } finally {
-            setBrandSaving(false);
-        }
-    };
-
     const tabs: { key: Tab; label: string }[] = [
         { key: 'stats', label: 'Analytics' },
         { key: 'users', label: 'Users' },
         { key: 'categories', label: 'Categories' },
-        { key: 'branding', label: 'Branding' },
     ];
 
     return (
@@ -370,36 +341,6 @@ export default function AdminPage() {
                     </div>
                 )}
 
-                {/* Branding Tab */}
-                {tab === 'branding' && (
-                    <div className="max-w-lg">
-                        <div className="bg-card rounded-xl border border-border p-6 space-y-4">
-                            <div>
-                                <label className="block text-sm text-muted-foreground mb-1">Site Name</label>
-                                <input value={brandName} onChange={e => setBrandName(e.target.value)}
-                                    className="w-full bg-popover border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary" />
-                            </div>
-                            <div>
-                                <label className="block text-sm text-muted-foreground mb-1">Tagline</label>
-                                <input value={brandTagline} onChange={e => setBrandTagline(e.target.value)}
-                                    className="w-full bg-popover border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary" />
-                            </div>
-                            <div>
-                                <label className="block text-sm text-muted-foreground mb-1">Primary Color</label>
-                                <div className="flex gap-3 items-center">
-                                    <input type="color" value={brandColor} onChange={e => setBrandColor(e.target.value)}
-                                        className="h-10 w-14 rounded-lg border border-border cursor-pointer bg-transparent" />
-                                    <input value={brandColor} onChange={e => setBrandColor(e.target.value)}
-                                        className="flex-1 bg-popover border border-border rounded-lg px-3 py-2 text-foreground focus:outline-none focus:border-primary font-mono text-sm" />
-                                </div>
-                            </div>
-                            <button onClick={handleSaveBranding} disabled={brandSaving}
-                                className="w-full py-2 bg-primary hover:bg-primary/90 disabled:opacity-50 rounded-lg text-sm font-semibold transition">
-                                {brandSaving ? 'Saving...' : 'Save Branding'}
-                            </button>
-                        </div>
-                    </div>
-                )}
             </main>
         </div>
     );

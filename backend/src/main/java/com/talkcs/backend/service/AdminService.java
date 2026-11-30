@@ -2,9 +2,6 @@ package com.talkcs.backend.service;
 
 import com.talkcs.backend.dto.AdminStatsResponse;
 import com.talkcs.backend.dto.UserAdminResponse;
-import com.talkcs.backend.dto.SiteConfigRequest;
-import com.talkcs.backend.dto.SiteConfigResponse;
-import com.talkcs.backend.model.SiteConfig;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -28,7 +25,6 @@ public class AdminService {
     private final PostRepository postRepository;
     private final CommentRepository commentRepository;
     private final ResourceRepository resourceRepository;
-    private final SiteConfigRepository siteConfigRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
 
     public AdminStatsResponse getStats() {
@@ -136,29 +132,4 @@ public class AdminService {
             throw new RuntimeException("Cannot remove the last admin");
     }
 
-    public SiteConfigResponse getConfig() {
-        return toConfigResponse(loadConfig());
-    }
-
-    @Transactional
-    public SiteConfigResponse updateConfig(SiteConfigRequest request) {
-        SiteConfig cfg = loadConfig();
-        if (request.getSiteName() != null) cfg.setSiteName(request.getSiteName());
-        if (request.getSiteTagline() != null) cfg.setSiteTagline(request.getSiteTagline());
-        if (request.getPrimaryColor() != null) cfg.setPrimaryColor(request.getPrimaryColor());
-        if (request.getLogoUrl() != null) cfg.setLogoUrl(request.getLogoUrl());
-        return toConfigResponse(siteConfigRepository.save(cfg));
-    }
-
-    private SiteConfig loadConfig() {
-        return siteConfigRepository.findById(1L).orElseGet(() ->
-            siteConfigRepository.save(SiteConfig.builder().id(1L).build()));
-    }
-
-    private SiteConfigResponse toConfigResponse(SiteConfig cfg) {
-        return SiteConfigResponse.builder()
-            .id(cfg.getId()).siteName(cfg.getSiteName()).siteTagline(cfg.getSiteTagline())
-            .primaryColor(cfg.getPrimaryColor()).logoUrl(cfg.getLogoUrl())
-            .build();
-    }
 }

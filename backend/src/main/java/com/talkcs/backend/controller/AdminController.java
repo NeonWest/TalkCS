@@ -2,8 +2,6 @@ package com.talkcs.backend.controller;
 
 import com.talkcs.backend.dto.AdminStatsResponse;
 import com.talkcs.backend.dto.UserAdminResponse;
-import com.talkcs.backend.dto.SiteConfigRequest;
-import com.talkcs.backend.dto.SiteConfigResponse;
 import com.talkcs.backend.service.AdminService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -40,15 +38,5 @@ public class AdminController {
     public ResponseEntity<Void> deleteUser(@PathVariable Long id) {
         adminService.deleteUser(id);
         return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping("/config")
-    public ResponseEntity<SiteConfigResponse> getConfig() {
-        return ResponseEntity.ok(adminService.getConfig());
-    }
-
-    @PutMapping("/config")
-    public ResponseEntity<SiteConfigResponse> updateConfig(@RequestBody SiteConfigRequest request) {
-        return ResponseEntity.ok(adminService.updateConfig(request));
     }
 }

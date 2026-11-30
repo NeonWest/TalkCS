@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { getAdminStats, getAdminUsers, setUserRole, deleteAdminUser, getSiteConfig, updateSiteConfig } from './admin';
+import { getAdminStats, getAdminUsers, setUserRole, deleteAdminUser } from './admin';
 import api from './api';
 
 vi.mock('./api', () => ({
@@ -35,14 +35,5 @@ describe('admin API', () => {
         mockDelete.mockResolvedValue({});
         await deleteAdminUser(5);
         expect(mockDelete).toHaveBeenCalledWith('/api/admin/users/5');
-    });
-
-    it('getSiteConfig + updateSiteConfig hit config endpoint', async () => {
-        mockGet.mockResolvedValue({ data: {} });
-        mockPut.mockResolvedValue({ data: {} });
-        await getSiteConfig();
-        expect(mockGet).toHaveBeenCalledWith('/api/admin/config');
-        await updateSiteConfig({ siteName: 'TalkCS' });
-        expect(mockPut).toHaveBeenCalledWith('/api/admin/config', { siteName: 'TalkCS' });
     });
 });

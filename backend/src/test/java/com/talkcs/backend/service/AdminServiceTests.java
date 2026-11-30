@@ -1,11 +1,8 @@
 package com.talkcs.backend.service;
 
 import com.talkcs.backend.dto.AdminStatsResponse;
-import com.talkcs.backend.model.SiteConfig;
 import com.talkcs.backend.model.User;
 import com.talkcs.backend.repository.*;
-import com.talkcs.backend.dto.SiteConfigRequest;
-import com.talkcs.backend.dto.SiteConfigResponse;
 import com.talkcs.backend.testsupport.SecurityTestSupport;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,7 +31,6 @@ class AdminServiceTests {
     @Mock private PostRepository postRepository;
     @Mock private CommentRepository commentRepository;
     @Mock private ResourceRepository resourceRepository;
-    @Mock private SiteConfigRepository siteConfigRepository;
     @Mock private PasswordResetTokenRepository passwordResetTokenRepository;
     @InjectMocks private AdminService adminService;
 
@@ -185,29 +181,4 @@ class AdminServiceTests {
         verify(userRepository).save(u);
     }
 
-    @Test
-    void getConfig_createsDefaultWhenMissing() {
-        when(siteConfigRepository.findById(1L)).thenReturn(Optional.empty());
-        when(siteConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        SiteConfigResponse cfg = adminService.getConfig();
-        assertThat(cfg.getId()).isEqualTo(1L);
-        assertThat(cfg.getSiteName()).isEqualTo("TalkCS");
-    }
-
-    @Test
-    void updateConfig_updatesProvidedFieldsOnly() {
-        SiteConfig existing = SiteConfig.builder().id(1L).siteName("Old").build();
-        existing.setSiteTagline("Tag");
-        when(siteConfigRepository.findById(1L)).thenReturn(Optional.of(existing));
-        when(siteConfigRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-
-        // Simulate a partial PATCH — only siteName set, other fields null
-        SiteConfigRequest req = new SiteConfigRequest();
-        req.setSiteName("New");
-
-        SiteConfigResponse out = adminService.updateConfig(req);
-        assertThat(out.getSiteName()).isEqualTo("New");
-        assertThat(out.getSiteTagline()).isEqualTo("Tag");
-    }
 }

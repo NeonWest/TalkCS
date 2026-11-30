@@ -1,7 +1,6 @@
 package com.talkcs.backend.controller;
 
 import com.talkcs.backend.dto.AdminStatsResponse;
-import com.talkcs.backend.dto.SiteConfigResponse;
 import com.talkcs.backend.security.JwtAuthFilter;
 import com.talkcs.backend.security.JwtUtils;
 import com.talkcs.backend.service.AdminService;
@@ -39,16 +38,6 @@ class AdminControllerTests {
     void getStats_returns200ForAdmin() throws Exception {
         when(adminService.getStats()).thenReturn(AdminStatsResponse.builder().totalUsers(10L).build());
         mockMvc.perform(get("/api/admin/stats")).andExpect(status().isOk());
-    }
-
-    @Test
-    @WithMockUser(roles = "ADMIN")
-    void getConfig_returns200ForAdmin() throws Exception {
-        when(adminService.getConfig()).thenReturn(SiteConfigResponse.builder().id(1L).siteName("TalkCS").build());
-        mockMvc.perform(get("/api/admin/config"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.id").value(1))
-            .andExpect(jsonPath("$.siteName").value("TalkCS"));
     }
 
     @Test
