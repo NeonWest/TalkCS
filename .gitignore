@@ -23,5 +23,4 @@ dist/
 Thumbs.db
 
 backend/uploads/
-start.sh
 /SS/*
