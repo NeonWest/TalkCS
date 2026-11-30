@@ -54,7 +54,9 @@ public class EmailVerificationService {
                 + "<p>Welcome to TalkCS! Click the link below to confirm your email address. "
                 + "It expires in " + VALID_HOURS + " hours.</p>"
                 + "<p><a href='" + safeLink + "' style='color:#ea580c'>" + safeLink + "</a></p>"
-                + "<p>If you did not create an account, you can ignore this email.</p>"
+                + "<p>If you did not create a TalkCS account, do not click the link: someone may have "
+                + "entered your address by mistake. Without confirmation the account cannot be used, "
+                + "and you can still register yourself with this address at any time.</p>"
                 + "</div>";
         emailService.sendTransactionalEmail(user, "Confirm your TalkCS email", body);
     }
