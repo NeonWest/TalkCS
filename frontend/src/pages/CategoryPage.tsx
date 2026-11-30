@@ -13,6 +13,7 @@ import MarkdownEditor from '../components/MarkdownEditor';
 import { getUpcomingEvents, type CalendarEvent } from '../api/calendar';
 import { Button } from '../components/ui/button';
 import { Pencil, Trash2 } from 'lucide-react';
+import { mergePostUpdate } from '../lib/markdown';
 
 function stripMarkdown(text: string, maxLen = 150): string {
     const stripped = text
@@ -40,8 +41,9 @@ export default function CategoryPage() {
     usePostUpdates(
         id,
         token,
-        (post) => setPosts(prev => [post, ...prev]),
-        (post) => setPosts(prev => prev.map(p => p.id === post.id ? post : p)),
+        // A new post may belong on another page or in another position for this sort: reload the page.
+        () => { void refreshPosts().catch(() => {}); },
+        (post) => setPosts(prev => prev.map(p => p.id === post.id ? mergePostUpdate(p, post) : p)),
         (postId) => setPosts(prev => prev.filter(p => p.id !== postId))
     );
 

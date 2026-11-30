@@ -13,10 +13,7 @@ import MarkdownEditor from '../components/MarkdownEditor';
 import { Button } from '../components/ui/button';
 import { Bookmark, Pencil, Trash2, Reply, X, CheckCheck } from 'lucide-react';
 import { useTheme } from '../context/useTheme';
-
-function linkMentions(text: string): string {
-    return text.replace(/@(\w+)/g, '[@$1](/profile/$1)');
-}
+import { linkMentions, safeMarkdownRehypePlugins } from '../lib/markdown';
 
 // --- Recursive comment component ---
 function CommentItem({
@@ -241,7 +238,7 @@ function CommentItem({
                 ) : (
                     <>
                         <div className="text-sm text-foreground overflow-x-auto" data-color-mode={colorMode}>
-                            <MDEditor.Markdown source={linkMentions(comment.body)} style={{ background: 'transparent', color: 'inherit' }} />
+                            <MDEditor.Markdown source={linkMentions(comment.body)} rehypePlugins={safeMarkdownRehypePlugins} style={{ background: 'transparent', color: 'inherit' }} />
                         </div>
                         <Button
                             size="icon"
@@ -311,15 +308,20 @@ function CommentItem({
 }
 
 // --- PostPage ---
+// Keyed by the post id so moving from one post to another starts from fresh state.
 export default function PostPage() {
     const { id } = useParams<{ id: string }>();
+    return <PostPageContent key={id} id={id} />;
+}
+
+function PostPageContent({ id }: { id: string | undefined }) {
     const postId = Number(id);
     const navigate = useNavigate();
     const location = useLocation();
     const { user, isAuthenticated, token } = useAuth();
     const queryCategoryId = Number(new URLSearchParams(location.search).get('categoryId'));
     const stateCategoryId = (location.state as { categoryId?: number } | null)?.categoryId;
-    const categoryId = Number.isFinite(queryCategoryId) && queryCategoryId > 0 ? queryCategoryId : stateCategoryId;
+    const linkCategoryId = Number.isFinite(queryCategoryId) && queryCategoryId > 0 ? queryCategoryId : stateCategoryId;
     const isAdmin = user?.role === 'ADMIN';
     const { theme } = useTheme();
     const colorMode = theme === 'system' ? (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light') : theme;
@@ -349,11 +351,20 @@ export default function PostPage() {
         setTotalComments(data.totalItems);
     };
 
+    // The post's own category wins; the link's category is only a fallback.
+    const categoryId = post?.categoryId ?? linkCategoryId;
+
     useEffect(() => {
+        let cancelled = false;
         Promise.all([
-            getPostById(postId).then(p => { setPost(p); setBookmarked(p.bookmarkedByCurrentUser ?? false); }),
-            getComments(postId, 0).then(applyCommentData),
-        ]).finally(() => setLoading(false));
+            getPostById(postId).then(p => {
+                if (cancelled) return;
+                setPost(p);
+                setBookmarked(p.bookmarkedByCurrentUser ?? false);
+            }),
+            getComments(postId, 0).then(data => { if (!cancelled) applyCommentData(data); }),
+        ]).finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
     }, [postId]);
 
     const navigateToProfile = (username: string) => {
@@ -361,7 +372,13 @@ export default function PostPage() {
     };
 
     const refreshComments = async () => {
-        const data = await getComments(postId, commentPage);
+        let data = await getComments(postId, commentPage);
+        // The page can vanish (e.g. its last comment was deleted): move to the new last page.
+        if (commentPage > 0 && commentPage >= data.totalPages) {
+            const lastPage = Math.max(0, data.totalPages - 1);
+            setCommentPage(lastPage);
+            data = await getComments(postId, lastPage);
+        }
         applyCommentData(data);
     };
 
@@ -594,7 +611,7 @@ export default function PostPage() {
                             </div>
                             <div className="border-t border-border pt-3">
                                 <div className="text-base leading-relaxed text-foreground overflow-x-auto" data-color-mode={colorMode}>
-                                    <MDEditor.Markdown source={linkMentions(post.body)} style={{ background: 'transparent', color: 'inherit' }} />
+                                    <MDEditor.Markdown source={linkMentions(post.body)} rehypePlugins={safeMarkdownRehypePlugins} style={{ background: 'transparent', color: 'inherit' }} />
                                 </div>
                                 {post.tags && post.tags.length > 0 && (
                                     <div className="flex flex-wrap gap-1.5 mt-4">
