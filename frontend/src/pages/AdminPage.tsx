@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
+import axios from 'axios';
+import { toast } from 'sonner';
 import { getAdminStats, getAdminUsers, setUserRole, deleteAdminUser } from '../api/admin';
 import { getAllCategoriesAdmin, updateCategory, deleteCategory, restoreCategory } from '../api/categories';
 import type { AdminStats, UserAdmin } from '../api/admin';
@@ -8,8 +10,26 @@ import { Pencil, Trash2 } from 'lucide-react';
 
 type Tab = 'stats' | 'users' | 'categories';
 
+// The backend sends refusals as plain text (e.g. "Cannot remove the last admin").
+const errorText = (err: unknown, fallback: string) =>
+    axios.isAxiosError(err) && typeof err.response?.data === 'string' && err.response.data
+        ? err.response.data
+        : fallback;
+
+function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
+    return (
+        <div role="alert" className="bg-card rounded-xl border border-destructive/40 p-4 mb-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <p className="text-sm text-destructive">{message}</p>
+            <Button size="sm" variant="outline" onClick={onRetry}>Retry</Button>
+        </div>
+    );
+}
+
 export default function AdminPage() {
     const [tab, setTab] = useState<Tab>('stats');
+    const [loadError, setLoadError] = useState<{ tab: Tab; message: string } | null>(null);
+    const clearError = (t: Tab) => setLoadError(e => (e?.tab === t ? null : e));
+    const errorFor = (t: Tab) => (loadError?.tab === t ? loadError.message : null);
 
     // Stats
     const [stats, setStats] = useState<AdminStats | null>(null);
@@ -26,38 +46,61 @@ export default function AdminPage() {
     const [editName, setEditName] = useState('');
     const [editDesc, setEditDesc] = useState('');
 
+    const loadStats = useCallback(() => {
+        getAdminStats().then(r => { setStats(r); clearError('stats'); }).catch(err => setLoadError({ tab: 'stats', message: errorText(err, 'Could not load analytics.') }));
+    }, []);
+
     useEffect(() => {
-        if (tab === 'stats' && !stats) {
-            getAdminStats().then(setStats).catch(console.error);
-        }
-    }, [tab, stats]);
+        if (tab === 'stats' && !stats) loadStats();
+    }, [tab, stats, loadStats]);
 
     const loadUsers = useCallback(() => {
         getAdminUsers(userPage, userSearch || undefined).then(r => {
+            clearError('users');
             setUsers(r.content);
             setUserTotalPages(r.totalPages);
-        }).catch(console.error);
+        }).catch(err => setLoadError({ tab: 'users', message: errorText(err, 'Could not load users.') }));
     }, [userPage, userSearch]);
 
     useEffect(() => {
         if (tab === 'users') loadUsers();
     }, [tab, loadUsers]);
 
+    const loadCategories = useCallback(() => {
+        getAllCategoriesAdmin().then(r => { setCategories(r); clearError('categories'); }).catch(err => setLoadError({ tab: 'categories', message: errorText(err, 'Could not load categories.') }));
+    }, []);
+
     useEffect(() => {
-        if (tab === 'categories') {
-            getAllCategoriesAdmin().then(setCategories).catch(console.error);
-        }
-    }, [tab]);
+        if (tab === 'categories') loadCategories();
+    }, [tab, loadCategories]);
+
+    const retry = (load: () => void) => {
+        setLoadError(null);
+        load();
+    };
+
+    const switchTab = (t: Tab) => {
+        setLoadError(null);
+        setTab(t);
+    };
 
     const handleSetRole = async (id: number, role: string) => {
-        const updated = await setUserRole(id, role);
-        setUsers(prev => prev.map(u => u.id === id ? updated : u));
+        try {
+            const updated = await setUserRole(id, role);
+            setUsers(prev => prev.map(u => u.id === id ? updated : u));
+        } catch (err) {
+            toast.error(errorText(err, 'Could not change the role.'));
+        }
     };
 
     const handleDeleteUser = async (id: number, username: string) => {
         if (!confirm(`Anonymize user "${username}"? This cannot be undone.`)) return;
-        await deleteAdminUser(id);
-        loadUsers();
+        try {
+            await deleteAdminUser(id);
+            loadUsers();
+        } catch (err) {
+            toast.error(errorText(err, 'Could not delete the user.'));
+        }
     };
 
     const openEditCat = (cat: Category) => {
@@ -68,19 +111,31 @@ export default function AdminPage() {
 
     const saveEditCat = async () => {
         if (!editCat) return;
-        await updateCategory(editCat.id, { name: editName, description: editDesc });
-        setCategories(prev => prev.map(c => c.id === editCat.id ? { ...c, name: editName, description: editDesc } : c));
-        setEditCat(null);
+        try {
+            await updateCategory(editCat.id, { name: editName, description: editDesc });
+            setCategories(prev => prev.map(c => c.id === editCat.id ? { ...c, name: editName, description: editDesc } : c));
+            setEditCat(null);
+        } catch (err) {
+            toast.error(errorText(err, 'Could not update the category.'));
+        }
     };
 
     const handleArchiveCat = async (id: number) => {
-        await deleteCategory(id);
-        setCategories(prev => prev.map(c => c.id === id ? { ...c, archived: true } : c));
+        try {
+            await deleteCategory(id);
+            setCategories(prev => prev.map(c => c.id === id ? { ...c, archived: true } : c));
+        } catch (err) {
+            toast.error(errorText(err, 'Could not archive the category.'));
+        }
     };
 
     const handleRestoreCat = async (id: number) => {
-        await restoreCategory(id);
-        setCategories(prev => prev.map(c => c.id === id ? { ...c, archived: false } : c));
+        try {
+            await restoreCategory(id);
+            setCategories(prev => prev.map(c => c.id === id ? { ...c, archived: false } : c));
+        } catch (err) {
+            toast.error(errorText(err, 'Could not restore the category.'));
+        }
     };
 
     const tabs: { key: Tab; label: string }[] = [
@@ -98,7 +153,7 @@ export default function AdminPage() {
                 {/* Tabs */}
                 <div className="flex gap-1 mb-6 bg-background rounded-xl p-1 w-full sm:w-fit border border-border overflow-x-auto no-scrollbar whitespace-nowrap">
                     {tabs.map(t => (
-                        <button key={t.key} onClick={() => setTab(t.key)}
+                        <button key={t.key} onClick={() => switchTab(t.key)}
                             className={`flex-1 sm:flex-none px-4 py-2 rounded-lg text-sm font-medium transition ${tab === t.key ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
                             {t.label}
                         </button>
@@ -108,7 +163,9 @@ export default function AdminPage() {
                 {/* Stats Tab */}
                 {tab === 'stats' && (
                     <div className="space-y-6">
-                        {!stats ? (
+                        {errorFor('stats') ? (
+                            <LoadError message={errorFor('stats')!} onRetry={() => retry(loadStats)} />
+                        ) : !stats ? (
                             <p className="text-muted-foreground">Loading...</p>
                         ) : (
                             <>
@@ -169,7 +226,8 @@ export default function AdminPage() {
                             />
                             <button onClick={loadUsers} className="w-full sm:w-auto px-6 py-2.5 bg-primary hover:bg-primary/90 rounded-lg text-sm font-semibold transition shadow-lg shadow-primary/10">Search</button>
                         </div>
-                        
+                        {errorFor('users') && <LoadError message={errorFor('users')!} onRetry={() => retry(loadUsers)} />}
+
                         {/* Mobile User Cards */}
                         <div className="md:hidden space-y-4">
                             {users.map(u => (
@@ -303,6 +361,7 @@ export default function AdminPage() {
                                 </div>
                             </div>
                         )}
+                        {errorFor('categories') && <LoadError message={errorFor('categories')!} onRetry={() => retry(loadCategories)} />}
                         <div className="grid gap-3">
                             {categories.map(cat => (
                                 <div key={cat.id} className={`bg-card rounded-xl border border-border px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-all hover:bg-accent/20 ${cat.archived ? 'opacity-50 grayscale-[0.5]' : ''}`}>
