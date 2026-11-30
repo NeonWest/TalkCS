@@ -369,7 +369,7 @@ invalid field. After a successful registration you are logged in automatically a
 redirected to the home page. If the username or the e-mail address is already taken,
 an error message is shown at the top of the form.
 
-\screenshot{register}{Registration page}{fig:register}{0.6}
+\screenshot{register}{Registration page}{fig:register}{0.5}
 
 \subsubsection*{Login}
 
@@ -377,8 +377,6 @@ To sign in to an existing account, navigate to \route{/login}, enter your e-mail
 address and password, and click \ui{Sign in}. On success you are redirected to
 the home page. Your session remains valid for 24 hours; after it expires, you are
 returned to the login page automatically.
-
-\screenshot{login}{Login page}{fig:login}{0.6}
 
 \subsubsection*{Password Recovery}
 
@@ -393,8 +391,7 @@ The link is valid for one hour and can be used only once. It opens the
 must be at least 8 characters long and both fields must match. After the password has
 been changed, you are redirected to the login page.
 
-\screenshot{forgot-password}{Password recovery: requesting a reset link}{fig:forgot}{0.6}
-
+\FloatBarrier
 \subsection{Navigation and the Home Page}
 
 After logging in, you arrive at the home page (\route{/}). The interface consists of
@@ -419,6 +416,7 @@ the following parts:
 
 \screenshot{home}{Home page with the global feed and trending sidebars}{fig:home}{1.0}
 
+\FloatBarrier
 \subsection{Categories}
 
 Categories represent the subjects or courses of the university. Clicking a category in
@@ -437,6 +435,7 @@ categories can be restored from the Admin Panel.
 
 \screenshot{category}{Category page with the list of posts}{fig:category}{1.0}
 
+\FloatBarrier
 \subsection{Creating a Discussion}
 
 To ask a question or start a discussion, click the \ui{+} (\emph{Create Post}) button in
@@ -475,8 +474,9 @@ When the form is complete, click \ui{Post} to publish the discussion, or
 \ui{Discard} to close the dialog. Users mentioned in the content with
 \code{@username} receive a notification (see Section~\ref{sec:guide-notifications}).
 
-\screenshot{composer}{Post composer with tag suggestions and the similar posts warning}{fig:composer}{1.0}
+\screenshot{composer}{Post composer with tag suggestions and the similar posts warning}{fig:composer}{0.85}
 
+\FloatBarrier
 \subsection{Reading and Answering a Post}
 
 Clicking a post opens the post page (\route{/post/:id}), which displays the title,
@@ -524,8 +524,9 @@ your profile page. The author of a post can edit its title, content and tags, an
 author or an administrator can delete it. Deleting a post also deletes all of its
 comments.
 
-\screenshot{post}{Post page with threaded comments and an accepted answer}{fig:post}{1.0}
+\screenshot{post}{Threaded comments under a post, with the accepted answer}{fig:post}{1.0}
 
+\FloatBarrier
 \subsection{Resource Library}
 
 The \ui{Resources} tab of a category page is the resource library of the category. It
@@ -542,8 +543,7 @@ resources of the last year also appear in the \ui{Trending Resources} section of
 home page. A resource can be deleted by its uploader, by professors and by
 administrators.
 
-\screenshot{resources}{Resource library of a category}{fig:resources}{1.0}
-
+\FloatBarrier
 \subsection{Search}
 
 Type a keyword into the search field of the navigation bar and press Enter to open the
@@ -553,8 +553,7 @@ or description contains it) and \ui{Users} (whose username contains it). The sea
 case-insensitive. If nothing matches, the message \emph{``No results found.''} is
 displayed.
 
-\screenshot{search}{Search results grouped into posts, categories and users}{fig:search}{1.0}
-
+\FloatBarrier
 \subsection{Reputation, Levels and Badges}
 \label{sec:guide-reputation}
 
@@ -600,15 +599,14 @@ silver or gold expert badge of that subject (for example \emph{Algorithms Expert
 milestone badges, with the ones not yet earned greyed out, and below them the special
 achievements the user has earned.
 
-\screenshot{badges}{Badges page with milestones and special achievements}{fig:badges}{1.0}
+\screenshot{badges}{Badges page with the milestone badges}{fig:badges}{1.0}
 
 \subsubsection*{Leaderboard}
 
 The \ui{Leaderboard} (\route{/leaderboard}) ranks the twenty users with the highest
 reputation and shows their level and reputation.
 
-\screenshot{leaderboard}{Leaderboard of the top users}{fig:leaderboard}{1.0}
-
+\FloatBarrier
 \subsection{Profiles and Following}
 
 Clicking any username opens the profile page of that user (\route{/profile/:username}).
@@ -617,12 +615,13 @@ progress bar towards the next level, reputation, the number of posts, comments,
 followers and followed users, and the user's posts and bookmarks. A link leads to the
 badges page.
 
+\screenshot{profile}{User profile with level progress and statistics}{fig:profile}{0.9}
+
 On your own profile, the \ui{Edit Profile} button lets you write a short bio and upload
 an avatar image. On other users' profiles, the \ui{Follow} button follows the user
 (the followed user receives a notification), and \ui{Unfollow} reverses it.
 
-\screenshot{profile}{User profile with level progress and statistics}{fig:profile}{1.0}
-
+\FloatBarrier
 \subsection{Mentions and Notifications}
 \label{sec:guide-notifications}
 
@@ -641,6 +640,8 @@ it opens the notification list; clicking a notification takes you to the related
 or profile and marks it as read, and \ui{Mark all read} marks every notification as
 read. The counter is refreshed every 30 seconds.
 
+\screenshot{notifications}{Notification bell with the list of notifications}{fig:notifications}{0.45}
+
 \subsubsection*{E-mail Notifications}
 
 Mentions and accepted answers are also sent to you immediately by e-mail. In addition,
@@ -648,8 +649,7 @@ every weekday at 8:00 the server sends a \emph{Daily Digest} e-mail that lists a
 notifications you received in the last 24 hours and have not read yet. If you have no
 unread notifications, no digest is sent.
 
-\screenshot[!htb]{notifications}{Notification bell with the list of notifications}{fig:notifications}{0.6}
-
+\FloatBarrier
 \subsection{Direct Messaging}
 
 The chat page (\route{/chat}) is opened from the chat icon in the navigation bar or
@@ -659,6 +659,8 @@ unread messages. To start a new conversation, click the \ui{+} button next to th
 \ui{Messages} heading, type a part of a username into the \ui{Find user...} field and
 select the user from the results.
 
+\screenshot{chat}{Real-time direct messaging}{fig:chat}{0.95}
+
 Select a conversation to see its messages, type your message into the
 \ui{Type your message...} field, and press Enter (Shift+Enter inserts a line break) or
 click the send button, which appears once you have typed something. Messages are
@@ -667,8 +669,7 @@ the unread counter on the chat icon is updated otherwise. Opening a conversation
 its messages as read. On mobile devices the conversation list and the message view are
 shown one after the other.
 
-\screenshot{chat}{Real-time direct messaging}{fig:chat}{1.0}
-
+\FloatBarrier
 \subsection{Academic Calendar}
 
 The \ui{Community Calendar} (\route{/calendar}) shows academic events. It opens in a
@@ -678,6 +679,8 @@ category and a type, which is shown with a different colour: \emph{Exam} (red),
 \emph{Deadline} (orange), \emph{Lecture} (blue) or \emph{Other} (purple). Use the
 arrows to move between periods, and the search and filter controls to narrow down the
 displayed events.
+
+\screenshot{calendar}{Community calendar in month view}{fig:calendar}{1.0}
 
 Events are either \emph{private}, visible only to their creator, or \emph{public},
 visible to everyone:
@@ -695,8 +698,7 @@ visible to everyone:
 An event can be edited or deleted by its creator, and by any professor or
 administrator. The next public events of a category also appear on the category page.
 
-\screenshot{calendar}{Community calendar in month view}{fig:calendar}{1.0}
-
+\FloatBarrier
 \subsection{Admin Panel}
 \label{sec:guide-admin}
 
@@ -719,8 +721,7 @@ The panel has four tabs:
     institution's installation.
 \end{description}
 
-\screenshot{admin}{Admin Panel: analytics tab}{fig:admin}{1.0}
-
+\FloatBarrier
 \subsection{Theme Toggle}
 
 TalkCS supports a dark and a light display mode. The dark theme with orange accents is
@@ -731,8 +732,8 @@ remembered by the browser for later visits.
 \begin{figure}[htbp]
   \centering
   \IfFileExists{figures/screenshots/theme-dark.png}{%
-    \begin{subfigure}{\textwidth}\includegraphics[width=\linewidth]{figures/screenshots/theme-dark.png}\caption{Dark mode}\end{subfigure}\\[1em]
-    \begin{subfigure}{\textwidth}\includegraphics[width=\linewidth]{figures/screenshots/theme-light.png}\caption{Light mode}\end{subfigure}%
+    \begin{subfigure}[t]{0.49\textwidth}\includegraphics[width=\linewidth]{figures/screenshots/theme-dark.png}\caption{Dark mode}\end{subfigure}\hfill
+    \begin{subfigure}[t]{0.49\textwidth}{\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}\fcolorbox{black!30}{white}{\includegraphics[width=\dimexpr\linewidth-0.8pt\relax]{figures/screenshots/theme-light.png}}}\caption{Light mode}\end{subfigure}%
   }{%
     \fbox{\begin{minipage}[c][4cm][c]{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}\centering\color{tcgray}\textbf{Screenshot placeholder}\\\texttt{theme-dark.png}\end{minipage}}\\[1em]
     \fbox{\begin{minipage}[c][4cm][c]{\dimexpr\textwidth-2\fboxsep-2\fboxrule\relax}\centering\color{tcgray}\textbf{Screenshot placeholder}\\\texttt{theme-light.png}\end{minipage}}%
@@ -741,6 +742,7 @@ remembered by the browser for later visits.
   \label{fig:themes}
 \end{figure}
 
+\FloatBarrier
 % =====================================================================
 \section{System Messages and Error Handling}
 

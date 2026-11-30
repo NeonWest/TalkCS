@@ -200,8 +200,9 @@ of the application, is the most thoroughly tested part. The lower coverage of th
 disable the security filters to test the web layer in isolation; the authentication
 filter is exercised by the integration test instead.
 
-\screenshot{backend-tests}{Gradle test report of the backend test suite}{fig:backend-tests}{1.0}
+\screenshot{backend-tests}{Gradle test report of the backend test suite}{fig:backend-tests}{0.85}
 
+\FloatBarrier
 \section{Frontend Tests}
 
 Frontend tests are written with Vitest, which shares its configuration with Vite, and run
@@ -222,7 +223,7 @@ Components are rendered with React Testing Library and tested from the user's
 perspective, by finding elements by their label or text and simulating user input.
 Table~\ref{tab:fe-tests} lists the covered components.
 
-\begin{table}[H]
+\begin{table}[htbp]
   \centering
   \small
   \begin{tabularx}{\textwidth}{@{}l X@{}}
@@ -255,6 +256,7 @@ the client when the component unmounts. In total the frontend suite contains 100
 
 \screenshot[!htb]{frontend-tests}{Vitest output of the frontend test suite}{fig:frontend-tests}{0.85}
 
+\FloatBarrier
 \section{Manual Testing}
 
 After each development phase, the complete application was started locally and the main

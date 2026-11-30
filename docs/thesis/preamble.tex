@@ -14,6 +14,7 @@
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{float}
+\usepackage{placeins}   % \FloatBarrier keeps figures inside their own section
 \usepackage[font=small,labelfont=bf]{caption}
 \usepackage{subcaption}
 \usepackage{booktabs}
@@ -135,11 +136,16 @@
 % otherwise draws a clearly marked placeholder so the document still builds.
 % Usage: \screenshot{file-name}{Caption text}{fig:label}{width-fraction}
 % Optional first argument: float placement (default htbp).
+% Screenshots are capped at about half a page and get a thin grey frame,
+% so light-theme screenshots stay distinguishable from the white page.
+\newlength{\screenshotmaxheight}
+\setlength{\screenshotmaxheight}{0.47\textheight}
 \newcommand{\screenshot}[5][htbp]{%
   \begin{figure}[#1]
     \centering
     \IfFileExists{figures/screenshots/#2.png}{%
-      \includegraphics[width=#5\textwidth]{figures/screenshots/#2.png}%
+      {\setlength{\fboxsep}{0pt}\setlength{\fboxrule}{0.4pt}%
+       \fcolorbox{black!30}{white}{\includegraphics[width=\dimexpr#5\textwidth-0.8pt\relax,height=\screenshotmaxheight,keepaspectratio]{figures/screenshots/#2.png}}}%
     }{%
       \fbox{\begin{minipage}[c][0.40\textwidth][c]{\dimexpr#5\textwidth-2\fboxsep-2\fboxrule\relax}
         \centering\color{tcgray}
