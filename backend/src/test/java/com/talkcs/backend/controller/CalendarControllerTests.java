@@ -25,11 +25,15 @@ import java.util.Map;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @WebMvcTest(CalendarController.class)
@@ -98,5 +102,46 @@ class CalendarControllerTests {
         when(calendarService.rejectProposal(eq(8L), any())).thenReturn(new CalendarEventProposalResponse());
         mockMvc.perform(put("/api/calendar/proposals/8/reject")).andExpect(status().isOk());
         verify(calendarService).rejectProposal(8L, null);
+    }
+
+    @Test
+    void approveProposal_nonPending_returns400() throws Exception {
+        SecurityTestSupport.setAuth("prof@t.com", "PROFESSOR");
+        when(calendarService.approveProposal(3L))
+            .thenThrow(new RuntimeException("Only pending proposals can be approved or rejected"));
+        mockMvc.perform(put("/api/calendar/proposals/3/approve"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string("Only pending proposals can be approved or rejected"));
+    }
+
+    @Test
+    void rejectProposal_nonPending_returns400() throws Exception {
+        SecurityTestSupport.setAuth("prof@t.com", "PROFESSOR");
+        when(calendarService.rejectProposal(eq(3L), any()))
+            .thenThrow(new RuntimeException("Only pending proposals can be approved or rejected"));
+        mockMvc.perform(put("/api/calendar/proposals/3/reject")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void createEvent_archivedCategory_returns400() throws Exception {
+        when(calendarService.createEvent(any(), eq("me@t.com"))).thenThrow(new RuntimeException("Category is archived"));
+        mockMvc.perform(post("/api/calendar").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"t\",\"eventType\":\"EXAM\",\"categoryId\":9}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(content().string("Category is archived"));
+    }
+
+    @Test
+    void submitProposal_archivedCategory_returns400() throws Exception {
+        when(calendarService.submitProposal(any(), eq("me@t.com"))).thenThrow(new RuntimeException("Category is archived"));
+        mockMvc.perform(post("/api/calendar/proposals").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"title\":\"t\",\"eventType\":\"EXAM\",\"categoryId\":9}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void deleteEvent_unauthorized_returns400() throws Exception {
+        doThrow(new RuntimeException("Unauthorized")).when(calendarService).deleteEvent(4L, "me@t.com");
+        mockMvc.perform(delete("/api/calendar/4")).andExpect(status().isBadRequest());
     }
 }

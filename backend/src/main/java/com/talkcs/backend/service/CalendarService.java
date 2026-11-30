@@ -85,7 +85,7 @@ public class CalendarService {
             .orElseThrow(() -> new RuntimeException("User not found"));
         boolean isPrivileged = "ADMIN".equals(createdBy.getRole()) || "PROFESSOR".equals(createdBy.getRole());
 
-        Category category = resolveCategory(req.getCategoryId());
+        Category category = resolveActiveCategory(req.getCategoryId());
 
         CalendarEvent event = CalendarEvent.builder()
             .title(req.getTitle())
@@ -106,7 +106,7 @@ public class CalendarService {
         User submittedBy = userRepository.findByEmail(email)
             .orElseThrow(() -> new RuntimeException("User not found"));
 
-        Category category = resolveCategory(req.getCategoryId());
+        Category category = resolveActiveCategory(req.getCategoryId());
 
         CalendarEventProposal proposal = CalendarEventProposal.builder()
             .title(req.getTitle())
@@ -138,6 +138,7 @@ public class CalendarService {
     public CalendarEventResponse approveProposal(Long proposalId) {
         CalendarEventProposal proposal = proposalRepository.findById(proposalId)
             .orElseThrow(() -> new RuntimeException("Proposal not found"));
+        requirePending(proposal);
 
         CalendarEvent event = CalendarEvent.builder()
             .title(proposal.getTitle())
@@ -160,6 +161,7 @@ public class CalendarService {
     public CalendarEventProposalResponse rejectProposal(Long proposalId, String adminNote) {
         CalendarEventProposal proposal = proposalRepository.findById(proposalId)
             .orElseThrow(() -> new RuntimeException("Proposal not found"));
+        requirePending(proposal);
 
         proposal.setStatus(ProposalStatus.REJECTED);
         proposal.setAdminNote(adminNote);
@@ -172,9 +174,7 @@ public class CalendarService {
         User currentUser = userRepository.findByEmail(email)
             .orElseThrow(() -> new RuntimeException("User not found"));
 
-        boolean canEdit = event.getCreatedBy().getId().equals(currentUser.getId())
-            || "ADMIN".equals(currentUser.getRole()) || "PROFESSOR".equals(currentUser.getRole());
-        if (!canEdit) throw new RuntimeException("Unauthorized");
+        if (!canModify(event, currentUser)) throw new RuntimeException("Unauthorized");
 
         event.setTitle(req.getTitle());
         event.setDescription(req.getDescription());
@@ -192,11 +192,36 @@ public class CalendarService {
         User currentUser = userRepository.findByEmail(email)
             .orElseThrow(() -> new RuntimeException("User not found"));
 
-        boolean canDelete = event.getCreatedBy().getId().equals(currentUser.getId())
-            || "ADMIN".equals(currentUser.getRole()) || "PROFESSOR".equals(currentUser.getRole());
-        if (!canDelete) throw new RuntimeException("Unauthorized");
+        if (!canModify(event, currentUser)) throw new RuntimeException("Unauthorized");
 
         calendarEventRepository.deleteById(id);
+    }
+
+    /**
+     * Public events may be changed only by ADMIN or PROFESSOR users (including approved
+     * proposals, which the submitting student no longer controls). Private events may be
+     * changed only by their creator.
+     */
+    private boolean canModify(CalendarEvent event, User user) {
+        if (event.isPublicEvent()) {
+            return "ADMIN".equals(user.getRole()) || "PROFESSOR".equals(user.getRole());
+        }
+        return event.getCreatedBy() != null && event.getCreatedBy().getId().equals(user.getId());
+    }
+
+    private void requirePending(CalendarEventProposal proposal) {
+        if (proposal.getStatus() != ProposalStatus.PENDING) {
+            throw new RuntimeException("Only pending proposals can be approved or rejected");
+        }
+    }
+
+    /** Resolves a category for new content; archived categories are rejected. */
+    private Category resolveActiveCategory(Long categoryId) {
+        Category category = resolveCategory(categoryId);
+        if (category != null && category.isArchived()) {
+            throw new RuntimeException("Category is archived");
+        }
+        return category;
     }
 
     private Category resolveCategory(Long categoryId) {

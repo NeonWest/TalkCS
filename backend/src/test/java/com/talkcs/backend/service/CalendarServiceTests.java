@@ -150,9 +150,9 @@ class CalendarServiceTests {
     }
 
     @Test
-    void deleteEvent_allowsAdmin() {
+    void deleteEvent_allowsAdminOnPublicEvent() {
         User admin = User.builder().id(2L).email("a@t.com").role("ADMIN").build();
-        CalendarEvent e = CalendarEvent.builder().id(7L).createdBy(User.builder().id(1L).build()).build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(true).createdBy(User.builder().id(1L).build()).build();
         when(calendarEventRepository.findById(7L)).thenReturn(Optional.of(e));
         when(userRepository.findByEmail("a@t.com")).thenReturn(Optional.of(admin));
 
@@ -166,5 +166,172 @@ class CalendarServiceTests {
             .thenReturn(List.of(CalendarEventProposal.builder().id(1L).submittedBy(User.builder().id(1L).build())
                 .startDate(LocalDate.now()).endDate(LocalDate.now()).eventType(EventType.EXAM).build()));
         assertThat(calendarService.getPendingProposals()).hasSize(1);
+    }
+
+    // --- proposal status guard ---
+
+    private CalendarEventProposal proposalWithStatus(ProposalStatus status) {
+        return CalendarEventProposal.builder()
+            .id(5L).title("t").startDate(LocalDate.now()).endDate(LocalDate.now())
+            .eventType(EventType.EXAM).submittedBy(User.builder().id(1L).build()).status(status).build();
+    }
+
+    @Test
+    void approveProposal_rejectsAlreadyApproved() {
+        when(proposalRepository.findById(5L)).thenReturn(Optional.of(proposalWithStatus(ProposalStatus.APPROVED)));
+        assertThatThrownBy(() -> calendarService.approveProposal(5L))
+            .hasMessage("Only pending proposals can be approved or rejected");
+        verify(calendarEventRepository, never()).save(any());
+        verify(proposalRepository, never()).save(any());
+    }
+
+    @Test
+    void approveProposal_rejectsRejected() {
+        when(proposalRepository.findById(5L)).thenReturn(Optional.of(proposalWithStatus(ProposalStatus.REJECTED)));
+        assertThatThrownBy(() -> calendarService.approveProposal(5L))
+            .hasMessage("Only pending proposals can be approved or rejected");
+        verify(calendarEventRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectProposal_rejectsAlreadyApproved() {
+        CalendarEventProposal p = proposalWithStatus(ProposalStatus.APPROVED);
+        when(proposalRepository.findById(5L)).thenReturn(Optional.of(p));
+        assertThatThrownBy(() -> calendarService.rejectProposal(5L, "late"))
+            .hasMessage("Only pending proposals can be approved or rejected");
+        assertThat(p.getStatus()).isEqualTo(ProposalStatus.APPROVED);
+        assertThat(p.getAdminNote()).isNull();
+        verify(proposalRepository, never()).save(any());
+    }
+
+    @Test
+    void rejectProposal_rejectsAlreadyRejected() {
+        when(proposalRepository.findById(5L)).thenReturn(Optional.of(proposalWithStatus(ProposalStatus.REJECTED)));
+        assertThatThrownBy(() -> calendarService.rejectProposal(5L, "again"))
+            .hasMessage("Only pending proposals can be approved or rejected");
+        verify(proposalRepository, never()).save(any());
+    }
+
+    // --- update/delete permissions ---
+
+    private void givenEventAndUser(CalendarEvent e, User u) {
+        when(calendarEventRepository.findById(e.getId())).thenReturn(Optional.of(e));
+        when(userRepository.findByEmail(u.getEmail())).thenReturn(Optional.of(u));
+    }
+
+    @Test
+    void updateEvent_professorCanEditPublicEvent() {
+        User prof = User.builder().id(2L).email("p@t.com").role("PROFESSOR").build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(true).createdBy(User.builder().id(1L).build()).build();
+        givenEventAndUser(e, prof);
+        when(calendarEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        calendarService.updateEvent(7L, request(), "p@t.com");
+        verify(calendarEventRepository).save(e);
+    }
+
+    @Test
+    void updateEvent_studentCannotEditOwnApprovedPublicEvent() {
+        User student = User.builder().id(1L).email("s@t.com").role("STUDENT").build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(true).createdBy(student).build();
+        givenEventAndUser(e, student);
+
+        assertThatThrownBy(() -> calendarService.updateEvent(7L, request(), "s@t.com")).hasMessage("Unauthorized");
+        verify(calendarEventRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteEvent_studentCannotDeleteOwnApprovedPublicEvent() {
+        User student = User.builder().id(1L).email("s@t.com").role("STUDENT").build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(true).createdBy(student).build();
+        givenEventAndUser(e, student);
+
+        assertThatThrownBy(() -> calendarService.deleteEvent(7L, "s@t.com")).hasMessage("Unauthorized");
+        verify(calendarEventRepository, never()).deleteById(any());
+    }
+
+    @Test
+    void updateEvent_ownerCanEditOwnPrivateEvent() {
+        User student = User.builder().id(1L).email("s@t.com").role("STUDENT").build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(false).createdBy(student).build();
+        givenEventAndUser(e, student);
+        when(calendarEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        calendarService.updateEvent(7L, request(), "s@t.com");
+        verify(calendarEventRepository).save(e);
+    }
+
+    @Test
+    void deleteEvent_ownerCanDeleteOwnPrivateEvent() {
+        User student = User.builder().id(1L).email("s@t.com").role("STUDENT").build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(false).createdBy(student).build();
+        givenEventAndUser(e, student);
+
+        calendarService.deleteEvent(7L, "s@t.com");
+        verify(calendarEventRepository).deleteById(7L);
+    }
+
+    @Test
+    void updateEvent_adminCannotEditAnotherUsersPrivateEvent() {
+        User admin = User.builder().id(2L).email("a@t.com").role("ADMIN").build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(false).createdBy(User.builder().id(1L).build()).build();
+        givenEventAndUser(e, admin);
+
+        assertThatThrownBy(() -> calendarService.updateEvent(7L, request(), "a@t.com")).hasMessage("Unauthorized");
+        verify(calendarEventRepository, never()).save(any());
+    }
+
+    @Test
+    void deleteEvent_professorCannotDeleteAnotherUsersPrivateEvent() {
+        User prof = User.builder().id(2L).email("p@t.com").role("PROFESSOR").build();
+        CalendarEvent e = CalendarEvent.builder().id(7L).publicEvent(false).createdBy(User.builder().id(1L).build()).build();
+        givenEventAndUser(e, prof);
+
+        assertThatThrownBy(() -> calendarService.deleteEvent(7L, "p@t.com")).hasMessage("Unauthorized");
+        verify(calendarEventRepository, never()).deleteById(any());
+    }
+
+    // --- archived category ---
+
+    private Category archivedCategory() {
+        return Category.builder().id(9L).name("old").archived(true).build();
+    }
+
+    @Test
+    void createEvent_rejectsArchivedCategory() {
+        User admin = User.builder().id(1L).email("a@t.com").role("ADMIN").build();
+        when(userRepository.findByEmail("a@t.com")).thenReturn(Optional.of(admin));
+        when(categoryRepository.findById(9L)).thenReturn(Optional.of(archivedCategory()));
+        CalendarEventRequest r = request();
+        r.setCategoryId(9L);
+
+        assertThatThrownBy(() -> calendarService.createEvent(r, "a@t.com")).hasMessage("Category is archived");
+        verify(calendarEventRepository, never()).save(any());
+    }
+
+    @Test
+    void createEvent_acceptsActiveCategory() {
+        User admin = User.builder().id(1L).email("a@t.com").role("ADMIN").build();
+        Category active = Category.builder().id(9L).name("cs").build();
+        when(userRepository.findByEmail("a@t.com")).thenReturn(Optional.of(admin));
+        when(categoryRepository.findById(9L)).thenReturn(Optional.of(active));
+        when(calendarEventRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        CalendarEventRequest r = request();
+        r.setCategoryId(9L);
+
+        calendarService.createEvent(r, "a@t.com");
+        verify(calendarEventRepository).save(argThat(e -> e.getCategory() == active));
+    }
+
+    @Test
+    void submitProposal_rejectsArchivedCategory() {
+        User u = User.builder().id(1L).email("u@t.com").role("STUDENT").build();
+        when(userRepository.findByEmail("u@t.com")).thenReturn(Optional.of(u));
+        when(categoryRepository.findById(9L)).thenReturn(Optional.of(archivedCategory()));
+        CalendarEventRequest r = request();
+        r.setCategoryId(9L);
+
+        assertThatThrownBy(() -> calendarService.submitProposal(r, "u@t.com")).hasMessage("Category is archived");
+        verify(proposalRepository, never()).save(any());
     }
 }
