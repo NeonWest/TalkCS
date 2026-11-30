@@ -19,6 +19,12 @@
 \newcommand{\thesisyear}{2026}
 % The signed Thesis Topic Registration Form (PDF) -- put it next to main.tex
 \newcommand{\topicformfile}{topic_registration_form.pdf}
+% The form's last line (place and date) spilled onto a second, otherwise empty
+% page. With this switch on, only page 1 is included and that line is copied,
+% unchanged, from the top of page 2 to the free space below the synopsis.
+% Switch it off (\topicformdatefixfalse) for a form that fits on one page.
+\newif\iftopicformdatefix
+\topicformdatefixtrue
 % ---------------------------------------------------------------------
 
 \input{preamble}
@@ -29,7 +35,15 @@
 
 % Thesis topic registration form (included automatically if the PDF exists)
 \IfFileExists{\topicformfile}{%
-  \includepdf[pages=-]{\topicformfile}%
+  \iftopicformdatefix
+    % Strip of page 2 from 8bp to 24bp below its top edge (the date line),
+    % placed 31bp above the bottom of page 1, just below the last line of text.
+    {\setlength{\unitlength}{1bp}%
+     \includepdf[pages=1, picturecommand={%
+       \put(0,31){\includegraphics[page=2, trim=0 818 0 8, clip]{\topicformfile}}}]{\topicformfile}}%
+  \else
+    \includepdf[pages=-]{\topicformfile}%
+  \fi
 }{%
   \thispagestyle{empty}
   \begin{center}
